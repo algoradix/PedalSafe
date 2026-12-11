@@ -5,7 +5,7 @@ Flask==3.0.0
 folium==0.16.0
 geopandas==1.0.1
 googlemaps==4.10.0
-gunicorn==22.0.0
+gunicorn==22.0.0  # not imported; production WSGI server for deploying (gunicorn main:app)
 momepy==0.9.1
 networkx==3.3
 numpy==2.2.4
