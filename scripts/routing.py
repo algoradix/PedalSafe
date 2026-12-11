@@ -1,0 +1,88 @@
+"""The Street Network and Route planning.
+
+`build_network(segments)` turns source Segments into a routable StreetNetwork;
+`plan_route(network, origin_lnglat, destination_lnglat)` finds the Route.
+"""
+from dataclasses import dataclass
+
+import momepy
+import networkx as nx
+import numpy
+from scipy.spatial import cKDTree
+
+FERRY = "14"  # rw_type of ferry routes, which are not ridden
+
+# Route choice: each Segment costs the priority of its Lane Class (lower is
+# preferred), regardless of length. bike_lane codes in the source data:
+#   1 Class I   2 Class II   3 Class III   4 Link   7 Stairs
+#   5 begins I, ends II    9 begins II, ends I
+#   8 begins I, ends III   10 begins III, ends I
+#   6 begins II, ends III  11 begins III, ends II
+LANE_CLASS_PRIORITY = {
+    "1": 1,
+    "7": 2, "4": 2,
+    "5": 3, "9": 3,
+    "2": 4,
+    "8": 5, "10": 5,
+    "6": 6, "11": 6,
+    "3": 7,
+}
+NO_LANE_PRIORITY = 8
+
+# Edge attributes in the Street Network graph.
+PRIORITY = "bike_lane_weight"
+LENGTH_FT = "shape_leng_float"
+
+
+@dataclass
+class StreetNetwork:
+    graph: nx.MultiDiGraph
+    points: list  # network points as (lng, lat), indexed by `index`
+    index: cKDTree
+
+    def nearest_point(self, lnglat):
+        _, i = self.index.query(lnglat)
+        return self.points[i]
+
+
+@dataclass
+class Route:
+    nodes: list  # network points from Origin to Destination, as (lng, lat)
+    length_ft: float
+
+
+def build_network(segments):
+    """Segments (a GeoDataFrame in the source street data's schema) -> StreetNetwork."""
+    segments = segments[segments["rw_type"] != FERRY]
+    segments = segments.explode(index_parts=False, ignore_index=True)
+    # Orient Segments stored against traffic (TF) in their direction of travel,
+    # so a directed edge follows the stored coordinate order.
+    against = segments["trafdir"] == "TF"
+    segments.loc[against, "geometry"] = segments.loc[against, "geometry"].reverse()
+    segments["one_way"] = ~((segments["bike_trafd"] == "TW") | (segments["trafdir"] == "TW"))
+    segments[PRIORITY] = segments["bike_lane"].map(LANE_CLASS_PRIORITY).fillna(NO_LANE_PRIORITY).astype(int)
+    segments[LENGTH_FT] = segments["shape_leng"].astype(float)
+    graph = momepy.gdf_to_nx(
+        segments, approach="primal", directed=True, multigraph=True, oneway_column="one_way"
+    )
+    points = list(graph.nodes)
+    return StreetNetwork(graph=graph, points=points, index=cKDTree(numpy.array(points)))
+
+
+def plan_route(network, origin_lnglat, destination_lnglat):
+    origin = network.nearest_point(origin_lnglat)
+    destination = network.nearest_point(destination_lnglat)
+    try:
+        nodes = nx.shortest_path(network.graph, origin, destination, weight=PRIORITY)
+    except nx.NetworkXNoPath:
+        return None
+    return Route(nodes=nodes, length_ft=_length_ft(network.graph, nodes))
+
+
+def _length_ft(graph, nodes):
+    # Between consecutive nodes, the Segment ridden is the cheapest one, as in routing.
+    total = 0.0
+    for u, v in zip(nodes, nodes[1:]):
+        ridden = min(graph[u][v].values(), key=lambda segment: segment[PRIORITY])
+        total += ridden[LENGTH_FT]
+    return total
