@@ -24,12 +24,27 @@ def ru_maxrss_bytes(ru_maxrss, platform=sys.platform):
     return ru_maxrss if platform == "darwin" else ru_maxrss * 1024
 
 
+def _in_chunks(body, size=1 << 20):
+    """Re-yield a WSGI body in pieces of at most ``size`` bytes.
+
+    The pre-refactor result page is >100 MB; written in one ``sendall`` it can
+    fail on macOS with ENOBUFS.
+    """
+    try:
+        for data in body:
+            for start in range(0, len(data), size):
+                yield data[start:start + size]
+    finally:
+        if hasattr(body, "close"):
+            body.close()
+
+
 def with_memory_report(app):
     """Wrap a WSGI app so MEMORY_PATH answers with peak resident memory."""
 
     def wrapped(environ, start_response):
         if environ.get("PATH_INFO") != MEMORY_PATH:
-            return app(environ, start_response)
+            return _in_chunks(app(environ, start_response))
         peak = ru_maxrss_bytes(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
         body = json.dumps({"peak_rss_bytes": peak}).encode()
         start_response("200 OK", [("Content-Type", "application/json"), ("Content-Length", str(len(body)))])
