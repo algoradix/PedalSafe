@@ -9,11 +9,7 @@ gunicorn==22.0.0
 momepy==0.9.1
 networkx==3.3
 numpy==2.2.4
-pandas==2.2.3  # 2.2.2 has no Python 3.13 wheels
+pandas==2.2.3  # not imported directly; pinned for geopandas (2.2.2 has no Python 3.13 wheels)
 python-dotenv==1.2.4
 scipy==1.15.2
 shapely==2.1.0
-
-# Required by GeoDataFrame.explore(), which draws the maps today.
-mapclassify==2.6.0
-matplotlib==3.10.1

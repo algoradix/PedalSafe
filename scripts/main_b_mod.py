@@ -2,8 +2,6 @@ import networkx as nx
 from networkx.classes.function import path_weight
 import geopandas
 import momepy
-import pandas
-import folium
 import googlemaps
 from shapely.geometry import LineString
 import numpy
@@ -12,6 +10,7 @@ from scipy.spatial.distance import cdist
 from functools import cache
 
 from scripts.config import google_maps_key
+from scripts.maps import route_map
 
 
 @cache
@@ -165,52 +164,6 @@ def bounded_box(lat, long):
     bbox = (minLat, minLon, maxLat, maxLon)
     return bbox
 
-# converts a path (array) to a geodataframe
-def path_to_gdf(path):
-    path_latitute = [] # store shortest path's lat coords
-    for i in range(len(path)):
-        path_latitute.append(path[i][1])
-        
-    path_longitute = [] # store shortest path's long coords
-    for i in range(len(path)):
-        path_longitute.append(path[i][0])
-
-    # make shortest path a dataframe
-    path_df = pandas.DataFrame(
-        {
-            "Latitude": path_latitute,
-            "Longitude": path_longitute,
-        }
-    )
-    # convert to geodataframe
-    path_gdf = geopandas.GeoDataFrame(
-        path_df, geometry=geopandas.points_from_xy(path_df.Longitude, path_df.Latitude), crs="EPSG:4326"
-    )
-    # convert to linestring
-    lineStringObj = LineString([[a.x, a.y] for a in path_gdf.geometry.values])
-    line_df = pandas.DataFrame()
-    line_df['Attrib'] = [1,]
-    line_gdf = geopandas.GeoDataFrame(line_df, geometry=[lineStringObj,])
-    return line_gdf
-
-# returns an html map given a network and a path
-def create_map(network, path):
-    # create map of road network
-    road_map = network.explore()
-    
-    # overlay path on map
-    path.explore(m=road_map, color="red")
-
-    # use folium to add alternative tiles
-    folium.TileLayer(show=True).add_to(
-        road_map
-    )  
-    # use folium to add layer control
-    folium.LayerControl().add_to(road_map) 
-
-    html_content = road_map._repr_html_()
-    return html_content  
-
 # When creating a graph, it will direct edges between nodes in a certain direction. When a route is being created, the directions of the edges must be followed, edges can't be traveled in the wrong way. When calculating a route in road networks, this is used to correctly follow the direction of traffic. The graph automatically direct edges given the coordinates arragement, starting from left to right. For example, the segment with coordinates [(a, b), (c, d)] will direct (a, b)--->(c, d).
 # However, the road network file provided does not arrange the coordinate in the direction of traffic. Thus, if the attribute shows TF (indicating flow of traffic is against the arrangement of coordinate), this function reverses them for accurate direction of edges
 def arrange_coordinates_direction(file):
@@ -280,14 +233,11 @@ def generate_route(origin_address, destination_address):
 
     shortest_path = nx.shortest_path(G, origin_coords, destination_coords, weight="bike_lane_weight")
     
-    gdf_path = path_to_gdf(shortest_path)
     route_distance_and_time = distance_and_time(G, origin_coords, destination_coords, shortest_path)
 
     del G
     
-    route_map = create_map(road_network, gdf_path)
-    
-    return [route_map, route_distance_and_time]
+    return [route_map(shortest_path), route_distance_and_time]
     
 
 

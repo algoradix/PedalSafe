@@ -84,9 +84,9 @@ pedalsafe
 └───scripts
 │   │   config.py
 │   │   main_b_mod.py
+│   │   maps.py
 │   
 └───road_data
-│   │   default_map_nyc.geojson
 │   │   nyc_road_data.geojson
 │   │   road_data_bike_mod.geojson
 │   │   roads_bike_mod.geojson

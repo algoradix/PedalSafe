@@ -1,7 +1,7 @@
 from flask import Flask, render_template, request
-import geopandas
 
-from scripts.main_b_mod import *
+from scripts.main_b_mod import generate_route
+from scripts.maps import base_map
 
 
 app = Flask(__name__)
@@ -9,11 +9,6 @@ app = Flask(__name__)
 @app.route("/", methods=('GET', 'POST'))
 def root():
     
-    # GET method / default map
-    default_map = geopandas.read_file(filename="road_data/default_map_nyc.geojson")
-    default_map = default_map.explore()
-    default_map = default_map._repr_html_()
-
     if request.method == 'POST':
         origin_address = request.form['origin']
         destination_address = request.form['destination']
@@ -25,7 +20,7 @@ def root():
                                destination_address=destination_address)
         
     # GET return
-    return render_template("index.html", route_map=default_map)
+    return render_template("index.html", route_map=base_map())
 
 
 if __name__ == "__main__":
