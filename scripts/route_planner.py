@@ -2,18 +2,24 @@
 
 The travel-time estimate uses the Google Maps client; geocoding is passed in.
 """
+from typing import NamedTuple
+
 from scripts.google_client import gmaps
 from scripts.maps import route_map
 from scripts.routing import plan_route
 
-FEET_PER_KM = 3280.8398950131
-MILES_PER_KM = 0.621371
+FEET_PER_METRE = 3.280839895
+FEET_PER_MILE = 5280
+
+
+class TravelEstimate(NamedTuple):
+    distance_mi: float
+    time_min: float
 
 
 def distance_and_time(route):
-    """[distance in miles, estimated minutes] for a Route."""
-    distance_km = round(route.length_ft / FEET_PER_KM, 2)
-    distance_mi = round(distance_km * MILES_PER_KM, 2)
+    """TravelEstimate for a Route: its length in miles and estimated minutes."""
+    route_m = route.length_ft / FEET_PER_METRE
 
     # Scale Google's bicycling time between Origin and Destination to the Route's length.
     origin, destination = route.nodes[0], route.nodes[-1]
@@ -22,11 +28,11 @@ def distance_and_time(route):
         destinations=(destination[1], destination[0]),
         mode="bicycling",
     )["rows"][0]["elements"][0]
-    gmaps_distance = float(element["distance"]["text"].split(" ")[0])
-    gmaps_trav_time = float(element["duration"]["text"].split(" ")[0])
-    time_min = round((distance_km * gmaps_trav_time) / gmaps_distance, 2)
+    google_m = element["distance"]["value"]
+    google_s = element["duration"]["value"]
+    time_min = round(route_m * google_s / google_m / 60, 2)
 
-    return [distance_mi, time_min]
+    return TravelEstimate(distance_mi=round(route.length_ft / FEET_PER_MILE, 2), time_min=time_min)
 
 
 class NoRoute(ValueError):
@@ -34,11 +40,11 @@ class NoRoute(ValueError):
 
 
 def generate_route(street_network, geocoder, origin_address, destination_address):
-    """[Route map HTML, [miles, minutes]] for the Route between two addresses.
+    """(Route map HTML, TravelEstimate) for the Route between two addresses.
 
     Raises AddressNotFound (from the geocoder) or NoRoute.
     """
     route = plan_route(street_network, geocoder(origin_address), geocoder(destination_address))
     if route is None:
         raise NoRoute(f"No Route from {origin_address!r} to {destination_address!r}")
-    return [route_map(route.nodes), distance_and_time(route)]
+    return route_map(route.nodes), distance_and_time(route)

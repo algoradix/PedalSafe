@@ -4,6 +4,7 @@ Geocoding is a fake (a dict lookup); the Google travel-time call is stubbed on
 googlemaps.Client as in the benchmark.
 """
 import geopandas
+import googlemaps
 import pytest
 from shapely.geometry import LineString
 
@@ -58,6 +59,25 @@ def test_route_page_shows_a_map_with_distance_and_time(client):
     assert "leaflet" in page.lower()
     assert "Distance (mi)" in page and "0.57" in page  # 3000 ft of Segments
     assert "Travel time (min)" in page
+
+
+def google_bicycling(element):
+    """Stub the Distance Matrix to answer with this one element."""
+    def distance_matrix(self, *args, **kwargs):
+        return {"status": "OK", "rows": [{"elements": [element]}]}
+    return distance_matrix
+
+
+def test_travel_time_uses_googles_metres_and_seconds_not_its_display_text(client, monkeypatch):
+    # Google rides 800 m in an hour; our Route is 3000 ft = 914.4 m -> 68.58 min.
+    monkeypatch.setattr(googlemaps.Client, "distance_matrix", google_bicycling({
+        "status": "OK",
+        "distance": {"text": "800 m", "value": 800},
+        "duration": {"text": "1 hour", "value": 3600},
+    }))
+    page = plan(client).get_data(as_text=True)
+    assert "0.57" in page  # miles, from our own Route length
+    assert "68.58" in page
 
 
 def test_unknown_address_shows_a_friendly_message(client):

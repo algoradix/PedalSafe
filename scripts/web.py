@@ -23,7 +23,7 @@ def create_app(network, geocoder):
             origin_address = request.form["origin"]
             destination_address = request.form["destination"]
             try:
-                route_map, distance_and_time = generate_route(
+                route_map, estimate = generate_route(
                     network, geocoder, origin_address, destination_address
                 )
             except AddressNotFound as error:
@@ -34,7 +34,7 @@ def create_app(network, geocoder):
                                    "Try a nearby starting point or destination.")
             return render_template("index.html",
                                    route_map=route_map,
-                                   route_distance_and_time=distance_and_time,
+                                   estimate=estimate,
                                    origin_address=origin_address,
                                    destination_address=destination_address)
 

@@ -40,7 +40,7 @@
         {% if error %}
         <p class="error"><b>{{ error }}</b></p>
         {% endif %}
-        {% if route_distance_and_time %}
+        {% if estimate %}
         <b>From: </b>
         <span> {{origin_address}}</span>
         <br />
@@ -49,10 +49,10 @@
         <br />
     
         <b>Distance (mi): </b>
-        <span> {{route_distance_and_time[0]}}</span>
+        <span> {{ estimate.distance_mi }}</span>
         <br />
         <b>Travel time (min): </b>
-        <span style="margin-bottom: 10px">{{route_distance_and_time[1]}}</span>
+        <span style="margin-bottom: 10px">{{ estimate.time_min }}</span>
         {% endif %}
       </div>
     </div>
