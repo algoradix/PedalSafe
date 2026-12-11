@@ -9,11 +9,14 @@ The app is served unmodified, with two additions:
 """
 
 import argparse
+import errno
 import importlib
+import io
 import json
 import os
 import resource
 import sys
+import time
 
 MEMORY_PATH = "/__benchmark__/memory"
 FAKE_GOOGLE_KEY = "AIza" + "BenchmarkStubKeyNotARealKey00000000"  # passes googlemaps' format check
@@ -24,19 +27,43 @@ def ru_maxrss_bytes(ru_maxrss, platform=sys.platform):
     return ru_maxrss if platform == "darwin" else ru_maxrss * 1024
 
 
-def _in_chunks(body, size=1 << 20):
-    """Re-yield a WSGI body in pieces of at most ``size`` bytes.
+class PatientSocketWriter(io.RawIOBase):
+    """Response writer that waits out ENOBUFS instead of dropping the response.
 
-    The pre-refactor result page is >100 MB; written in one ``sendall`` it can
-    fail on macOS with ENOBUFS.
+    The pre-refactor result page is >100 MB; on macOS loopback a plain
+    ``sendall`` of it intermittently fails with ENOBUFS mid-response.
     """
-    try:
-        for data in body:
-            for start in range(0, len(data), size):
-                yield data[start:start + size]
-    finally:
-        if hasattr(body, "close"):
-            body.close()
+
+    def __init__(self, sock, piece=256 * 1024, retry_delay=0.01, max_wait=60):
+        self._sock, self._piece, self._delay, self._max_wait = sock, piece, retry_delay, max_wait
+
+    def writable(self):
+        return True
+
+    def write(self, data):
+        view = memoryview(data)
+        sent, waited = 0, 0.0
+        while sent < len(view):
+            try:
+                sent += self._sock.send(view[sent:sent + self._piece])
+                waited = 0.0
+            except OSError as error:
+                if error.errno != errno.ENOBUFS or waited >= self._max_wait:
+                    raise
+                time.sleep(self._delay)
+                waited += self._delay or 0.001
+        return sent
+
+
+def _patient_request_handler():
+    from werkzeug.serving import WSGIRequestHandler
+
+    class PatientRequestHandler(WSGIRequestHandler):
+        def setup(self):
+            super().setup()
+            self.wfile = PatientSocketWriter(self.connection)
+
+    return PatientRequestHandler
 
 
 def with_memory_report(app):
@@ -44,7 +71,7 @@ def with_memory_report(app):
 
     def wrapped(environ, start_response):
         if environ.get("PATH_INFO") != MEMORY_PATH:
-            return _in_chunks(app(environ, start_response))
+            return app(environ, start_response)
         peak = ru_maxrss_bytes(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
         body = json.dumps({"peak_rss_bytes": peak}).encode()
         start_response("200 OK", [("Content-Type", "application/json"), ("Content-Length", str(len(body)))])
@@ -81,7 +108,10 @@ def main(argv=None):
         stub.__enter__()  # for the life of the server
         app = load_app(args.app)
 
-    server = make_server(args.host, args.port, with_memory_report(app), threaded=False)
+    server = make_server(
+        args.host, args.port, with_memory_report(app), threaded=False,
+        request_handler=_patient_request_handler(),
+    )
     print(f"benchmark server listening on http://{args.host}:{args.port}", flush=True)
     server.serve_forever()
 
