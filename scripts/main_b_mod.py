@@ -1,6 +1,5 @@
 import networkx as nx
 from networkx.classes.function import path_weight
-import osmnx as ox
 import geopandas
 import momepy
 import pandas
@@ -10,10 +9,15 @@ from shapely.geometry import LineString
 import numpy
 from scipy.spatial.distance import cdist
 
-from scripts.keys import *
+from functools import cache
 
-gmaps_k = get_key()
-gmaps = googlemaps.Client(key=gmaps_k)
+from scripts.config import google_maps_key
+
+
+@cache
+def gmaps():
+    # created on first use so the module imports without a key (e.g. in tests)
+    return googlemaps.Client(key=google_maps_key())
 
 
 
@@ -115,7 +119,7 @@ def parse_file(signal, raw_file, new_file_name):
         
 # given a text address, it geocodes it to long/lat pair, then finds and returns the closest node in the graph
 def geocode_closest_node(address, road_network_file):
-    geocode_result = gmaps.geocode(address) # returns a data structure of the given text address using google maps API
+    geocode_result = gmaps().geocode(address) # returns a data structure of the given text address using google maps API
     
     # grab address' long and lat
     geocode_result = [geocode_result[0]["geometry"]["location"]["lng"], geocode_result[0]["geometry"]["location"]["lat"]]
@@ -238,7 +242,7 @@ def distance_and_time(Graph, origin_coords, destination_coords, path):
     distance_mi = round((graph_distance * 0.621371), 2) # calculate distance using graph
 
     # use google maps API to retrieve propietary distance and travel time
-    gmaps_distance_matrix = gmaps.distance_matrix(
+    gmaps_distance_matrix = gmaps().distance_matrix(
         origins = (origin_coords[1], origin_coords[0]), 
         destinations = (destination_coords[1], destination_coords[0]),
         mode = "bicycling"
