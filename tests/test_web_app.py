@@ -80,6 +80,31 @@ def test_travel_time_uses_googles_metres_and_seconds_not_its_display_text(client
     assert "68.58" in page
 
 
+def google_fails(error):
+    def distance_matrix(self, *args, **kwargs):
+        raise error
+    return distance_matrix
+
+
+@pytest.mark.parametrize("distance_matrix", [
+    google_bicycling({"status": "ZERO_RESULTS"}),
+    google_bicycling({"status": "NOT_FOUND"}),
+    google_bicycling({"status": "OK", "distance": {"text": "1 m", "value": 0},
+                      "duration": {"text": "1 min", "value": 0}}),
+    google_fails(googlemaps.exceptions.ApiError("OVER_QUERY_LIMIT")),
+    google_fails(googlemaps.exceptions.TransportError("connection reset")),
+    google_fails(googlemaps.exceptions.Timeout()),
+], ids=["zero-results", "not-found", "zero-distance", "api-error", "transport-error", "timeout"])
+def test_route_is_still_shown_when_the_travel_time_lookup_fails(client, monkeypatch, distance_matrix):
+    monkeypatch.setattr(googlemaps.Client, "distance_matrix", distance_matrix)
+    response = plan(client)
+    assert response.status_code == 200
+    page = response.get_data(as_text=True)
+    assert "leaflet" in page.lower()
+    assert "Distance (mi)" in page and "0.57" in page
+    assert "Travel time (min)" in page and "unavailable" in page
+
+
 def test_unknown_address_shows_a_friendly_message(client):
     response = plan(client, destination="Nowhere Lane 999")
     assert response.status_code == 200

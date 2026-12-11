@@ -52,7 +52,7 @@
         <span> {{ estimate.distance_mi }}</span>
         <br />
         <b>Travel time (min): </b>
-        <span style="margin-bottom: 10px">{{ estimate.time_min }}</span>
+        <span style="margin-bottom: 10px">{{ estimate.time_min if estimate.time_min is not none else "unavailable" }}</span>
         {% endif %}
       </div>
     </div>

@@ -5,6 +5,13 @@ import googlemaps
 
 from scripts.config import google_maps_key
 
+# What a Google Maps call raises when the service fails or can't be reached.
+GOOGLE_ERRORS = (
+    googlemaps.exceptions.ApiError,
+    googlemaps.exceptions.TransportError,
+    googlemaps.exceptions.Timeout,
+)
+
 
 @cache
 def gmaps():
