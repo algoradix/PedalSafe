@@ -29,13 +29,19 @@ source venv/bin/activate  # On Windows use `venv\Scripts\activate`
 pip install -r requirements.txt
 ```
 
+Requires Python 3.12 or newer. For development (tests), install `requirements-dev.txt` instead.
+
 2. Set up Google Maps API Key:
 
-Ensure you have a Google Maps API key and save it in a file named scripts/keys.py:
+The key is read from the `GOOGLE_MAPS_API_KEY` environment variable. Either export it, or copy the example env file and fill it in (`.env` is git-ignored):
 
-```python
-def get_key():
-    return 'YOUR_GOOGLE_MAPS_API_KEY'
+```
+cp .env.example .env
+```
+
+## Tests
+```
+pytest
 ```
 
 ## Usage
@@ -56,7 +62,9 @@ Open a web browser and navigate to http://127.0.0.1:8080.
 ```
 pedalsafe
 │   README.md
-│   requirements.txt  
+│   requirements.txt
+│   requirements-dev.txt
+│   .env.example
 │   main.py
 │   .gitignore
 │
@@ -68,7 +76,7 @@ pedalsafe
 │   │   style.css
 │   
 └───scripts
-│   │   keys.py
+│   │   config.py
 │   │   main_b_mod.py
 │   
 └───road_data
@@ -80,5 +88,5 @@ pedalsafe
 - **main.py:** Main Flask application file.
 - **requirements.txt:** List of required Python packages.
 - **scripts/main_b_mod.py:** Contains functions for processing bike lane data, calculating routes, and generating maps.
-- **scripts/keys.py:** Stores Google Maps API key.
+- **scripts/config.py:** Reads the Google Maps API key from the environment.
 
