@@ -114,6 +114,16 @@ def test_points_resolve_to_the_nearest_network_points():
     assert plan_route(net, (-0.01, 0.6), B).nodes[0] == D
 
 
+def test_nearest_network_point_is_nearest_in_metres_not_in_raw_degrees():
+    # At New York's latitude a degree of longitude is ~76% of a degree of latitude.
+    # EAST is 0.0010 deg of longitude away (~84 m); NORTH is 0.0009 deg of latitude
+    # away (~100 m): nearer in raw degrees, but farther on the ground.
+    here = (-74.0, 40.7)
+    east, north = (-73.999, 40.7), (-74.0, 40.7009)
+    net = network(segment(east, north))
+    assert route_nodes(net, here, north) == [east, north]
+
+
 def test_unreachable_destination_yields_no_route():
     island = ((5.0, 5.0), (6.0, 5.0))
     net = network(segment(A, B), segment(*island))

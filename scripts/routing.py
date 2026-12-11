@@ -3,6 +3,7 @@
 `build_network(segments)` turns source Segments into a routable StreetNetwork;
 `plan_route(network, origin_lnglat, destination_lnglat)` finds the Route.
 """
+import math
 import pickle
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,11 +46,20 @@ LENGTH_FT = "shape_leng_float"
 class StreetNetwork:
     graph: nx.MultiDiGraph
     points: list  # network points as (lng, lat), indexed by `index`
-    index: cKDTree
+    index: cKDTree  # over the points in local planar coordinates, see `_planar`
+    lng_scale: float = 1.0  # cos(reference latitude): shrinks longitude to ground distance
 
     def nearest_point(self, lnglat):
-        _, i = self.index.query(lnglat)
+        _, i = self.index.query(_planar([lnglat], self.lng_scale)[0])
         return self.points[i]
+
+
+def _planar(lnglats, lng_scale):
+    """(lng, lat) -> coordinates in which Euclidean distance is proportional to
+    ground distance near the reference latitude (equirectangular projection)."""
+    xy = numpy.array(lnglats, dtype=float)
+    xy[:, 0] *= lng_scale
+    return xy
 
 
 @dataclass
@@ -78,7 +88,10 @@ def build_network(segments):
         for unused in ("geometry", "mm_len", "one_way"):
             attributes.pop(unused, None)
     points = list(graph.nodes)
-    return StreetNetwork(graph=graph, points=points, index=cKDTree(numpy.array(points)))
+    reference_lat = (min(lat for _, lat in points) + max(lat for _, lat in points)) / 2
+    lng_scale = math.cos(math.radians(reference_lat))
+    return StreetNetwork(graph=graph, points=points, index=cKDTree(_planar(points, lng_scale)),
+                         lng_scale=lng_scale)
 
 
 def save_network(network, path):
