@@ -37,6 +37,9 @@
 
     <div style="text-align: center;">
       <div style="display: inline-block; text-align: left;">
+        {% if error %}
+        <p class="error"><b>{{ error }}</b></p>
+        {% endif %}
         {% if route_distance_and_time %}
         <b>From: </b>
         <span> {{origin_address}}</span>

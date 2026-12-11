@@ -1,7 +1,4 @@
-"""Load the web app (`main`) against a small fixture Street Network, not the built NYC one."""
-import importlib
-import sys
-
+"""A small fixture Street Network, used instead of the built NYC one."""
 import geopandas
 import pytest
 from shapely.geometry import LineString
@@ -30,15 +27,3 @@ def network_file(tmp_path):
     path = tmp_path / "street_network.pickle"
     routing.save_network(routing.build_network(segments), path)
     return path
-
-
-@pytest.fixture
-def load_main(monkeypatch):
-    """Import `main` afresh, loading the Street Network from the given path at startup."""
-    def load(network_path):
-        monkeypatch.setattr(routing, "NETWORK_PATH", network_path)
-        sys.modules.pop("main", None)
-        return importlib.import_module("main")
-
-    yield load
-    sys.modules.pop("main", None)

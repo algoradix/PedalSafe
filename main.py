@@ -1,29 +1,13 @@
-from flask import Flask, render_template, request
+"""The production web app: the built Street Network, geocoded with Google.
 
+Serve with e.g. `gunicorn main:app`, after `python -m scripts.build_network`.
+"""
 from scripts import routing
-from scripts.main_b_mod import generate_route
-from scripts.maps import base_map
+from scripts.geocoding import google_geocode
+from scripts.web import create_app
 
 # Loaded once at startup; fails fast if the build command hasn't been run.
-street_network = routing.load_network(routing.NETWORK_PATH)
-
-app = Flask(__name__)
-
-@app.route("/", methods=('GET', 'POST'))
-def root():
-
-    if request.method == 'POST':
-        origin_address = request.form['origin']
-        destination_address = request.form['destination']
-        route = generate_route(street_network, origin_address, destination_address)
-        return render_template("index.html",
-                               route_map=route[0],
-                               route_distance_and_time=route[1],
-                               origin_address=origin_address,
-                               destination_address=destination_address)
-
-    # GET return
-    return render_template("index.html", route_map=base_map())
+app = create_app(routing.load_network(routing.NETWORK_PATH), google_geocode)
 
 
 if __name__ == "__main__":
