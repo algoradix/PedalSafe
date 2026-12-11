@@ -44,6 +44,12 @@ cp .env.example .env
 pytest
 ```
 
+## Benchmark
+```
+python -m benchmark.run
+```
+Measures Route latency and server memory, offline (Google is stubbed). See `benchmark/README.md`; results are in `docs/benchmark.md`.
+
 ## Usage
 1. Local deployment:
 ```
