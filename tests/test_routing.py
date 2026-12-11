@@ -4,9 +4,10 @@ Fixtures are small hand-written street grids. Coordinates are (lng, lat);
 a unit step is roughly a city block.
 """
 import geopandas
+import pytest
 from shapely.geometry import LineString
 
-from scripts.routing import build_network, plan_route
+from scripts.routing import build_network, load_network, plan_route, save_network
 
 A, B, C, D = (0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)
 
@@ -124,3 +125,15 @@ def test_route_length_is_the_length_of_its_segments():
     route = plan_route(net, A, C)
     assert route.nodes == [A, B, C]
     assert route.length_ft == 750
+
+
+def test_saved_network_plans_the_same_routes(tmp_path):
+    path = tmp_path / "street_network.pickle"
+    save_network(network(segment(A, B, trafdir="FT"), segment(B, C), segment(C, D), segment(D, A)), path)
+    loaded = load_network(path)
+    assert route_nodes(loaded, B, A) == [B, C, D, A]
+
+
+def test_loading_an_unbuilt_network_says_how_to_build_it(tmp_path):
+    with pytest.raises(FileNotFoundError, match="python -m scripts.build_network"):
+        load_network(tmp_path / "missing.pickle")

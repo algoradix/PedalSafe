@@ -39,6 +39,12 @@ The key is read from the `GOOGLE_MAPS_API_KEY` environment variable. Either expo
 cp .env.example .env
 ```
 
+3. Build the Street Network (once, and again whenever the street data changes):
+```
+python -m scripts.build_network
+```
+This reads `road_data/nyc_road_data.geojson` and writes `road_data/street_network.pickle` (git-ignored, ~20 MB, takes ~10 s). The web app loads it at startup and refuses to start if it is missing.
+
 ## Tests
 ```
 pytest
@@ -82,17 +88,23 @@ pedalsafe
 │   │   style.css
 │   
 └───scripts
+│   │   build_network.py
 │   │   config.py
 │   │   main_b_mod.py
 │   │   maps.py
+│   │   routing.py
 │   
 └───road_data
 │   │   nyc_road_data.geojson
+│   │   street_network.pickle   (built, git-ignored)
 │   │   road_data_bike_mod.geojson
 │   │   roads_bike_mod.geojson
 ```
 - **main.py:** Main Flask application file.
 - **requirements.txt:** List of required Python packages.
-- **scripts/main_b_mod.py:** Contains functions for processing bike lane data, calculating routes, and generating maps.
+- **scripts/routing.py:** Builds the Street Network from Segments (`build_network`) and plans Routes on it (`plan_route`).
+- **scripts/build_network.py:** The build command; saves the Street Network for the app to load.
+- **scripts/main_b_mod.py:** Geocodes the typed addresses, plans the Route and estimates distance and travel time.
+- **scripts/maps.py:** Draws the base map and the Route.
 - **scripts/config.py:** Reads the Google Maps API key from the environment.
 

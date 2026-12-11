@@ -1,16 +1,16 @@
 import geopandas
 import pytest
 
-import main
-
 
 @pytest.fixture
-def client(monkeypatch):
+def client(monkeypatch, load_main, network_file):
+    app = load_main(network_file).app
+
     def no_street_data(*args, **kwargs):
         raise AssertionError("home page must not read street data")
 
     monkeypatch.setattr(geopandas, "read_file", no_street_data)
-    return main.app.test_client()
+    return app.test_client()
 
 
 def test_home_page_shows_a_base_map_without_street_data(client):

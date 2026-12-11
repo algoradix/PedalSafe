@@ -26,3 +26,6 @@ env/
 # OS metadata
 .DS_Store
 Thumbs.db
+
+# Built Street Network (python -m scripts.build_network)
+road_data/street_network.pickle

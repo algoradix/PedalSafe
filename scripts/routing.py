@@ -3,12 +3,19 @@
 `build_network(segments)` turns source Segments into a routable StreetNetwork;
 `plan_route(network, origin_lnglat, destination_lnglat)` finds the Route.
 """
+import pickle
 from dataclasses import dataclass
+from pathlib import Path
 
 import momepy
 import networkx as nx
 import numpy
 from scipy.spatial import cKDTree
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE_PATH = ROOT / "road_data" / "nyc_road_data.geojson"
+NETWORK_PATH = ROOT / "road_data" / "street_network.pickle"  # written by the build command
+BUILD_COMMAND = "python -m scripts.build_network"
 
 FERRY = "14"  # rw_type of ferry routes, which are not ridden
 
@@ -63,10 +70,32 @@ def build_network(segments):
     segments[PRIORITY] = segments["bike_lane"].map(LANE_CLASS_PRIORITY).fillna(NO_LANE_PRIORITY).astype(int)
     segments[LENGTH_FT] = segments["shape_leng"].astype(float)
     graph = momepy.gdf_to_nx(
-        segments, approach="primal", directed=True, multigraph=True, oneway_column="one_way"
+        segments[["geometry", "one_way", PRIORITY, LENGTH_FT]],
+        approach="primal", directed=True, multigraph=True, oneway_column="one_way",
     )
+    # Keep only what routing needs, so the saved network stays small in memory.
+    for _, _, attributes in graph.edges(data=True):
+        for unused in ("geometry", "mm_len", "one_way"):
+            attributes.pop(unused, None)
     points = list(graph.nodes)
     return StreetNetwork(graph=graph, points=points, index=cKDTree(numpy.array(points)))
+
+
+def save_network(network, path):
+    with open(path, "wb") as f:
+        pickle.dump(network, f, protocol=pickle.HIGHEST_PROTOCOL)
+
+
+def load_network(path):
+    """Load a Street Network saved by the build command."""
+    try:
+        with open(path, "rb") as f:
+            return pickle.load(f)
+    except FileNotFoundError:
+        raise FileNotFoundError(
+            f"Street Network not built: {path} is missing. "
+            f"Build it first with `{BUILD_COMMAND}`."
+        ) from None
 
 
 def plan_route(network, origin_lnglat, destination_lnglat):
