@@ -8,7 +8,7 @@ from pathlib import Path
 from flask import Flask, render_template, request
 
 from scripts.geocoding import AddressNotFound
-from scripts.main_b_mod import NoRoute, generate_route
+from scripts.route_planner import NoRoute, generate_route
 from scripts.maps import base_map
 
 ROOT = Path(__file__).resolve().parent.parent  # holds templates/ and static/

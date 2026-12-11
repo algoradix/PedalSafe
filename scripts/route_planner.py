@@ -2,22 +2,12 @@
 
 The travel-time estimate uses the Google Maps client; geocoding is passed in.
 """
-from functools import cache
-
-import googlemaps
-
-from scripts.config import google_maps_key
+from scripts.google_client import gmaps
 from scripts.maps import route_map
 from scripts.routing import plan_route
 
 FEET_PER_KM = 3280.8398950131
 MILES_PER_KM = 0.621371
-
-
-@cache
-def gmaps():
-    # created on first use so the module imports without a key (e.g. in tests)
-    return googlemaps.Client(key=google_maps_key())
 
 
 def distance_and_time(route):

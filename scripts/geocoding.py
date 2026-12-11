@@ -1,5 +1,5 @@
 """Geocoders: a typed address -> (lng, lat), raising AddressNotFound when there is no match."""
-from scripts.main_b_mod import gmaps
+from scripts.google_client import gmaps
 
 
 class AddressNotFound(LookupError):

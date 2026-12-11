@@ -75,8 +75,9 @@ scripts/
   routing.py             build_network / plan_route / save_network / load_network
   build_network.py       Build command: street data -> road_data/street_network.pickle
   geocoding.py           Typed address -> (lng, lat) via Google; AddressNotFound
-  main_b_mod.py          generate_route: plan the Route, draw it, estimate distance and time
+  route_planner.py       generate_route: plan the Route, draw it, estimate distance and time
   maps.py                Base map and Route map (folium)
+  google_client.py       Shared Google Maps client (geocoding, travel time)
   config.py              Reads GOOGLE_MAPS_API_KEY from the environment / .env
 benchmark/               Latency and memory benchmark (python -m benchmark.run)
 tests/                   pytest suite
