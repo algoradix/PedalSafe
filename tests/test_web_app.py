@@ -10,7 +10,7 @@ from shapely.geometry import LineString
 
 from benchmark.fake_google import stubbed_google
 from scripts import routing
-from scripts.geocoding import AddressNotFound
+from scripts.geocoding import AddressNotFound, GeocoderUnavailable
 from scripts.web import create_app
 
 from tests.conftest import MIDWAY, UNION_SQ, WASHINGTON_SQ
@@ -20,6 +20,8 @@ ADDRESSES = {"Washington Square Park": WASHINGTON_SQ, "Union Square": UNION_SQ}
 
 
 def fake_geocoder(address):
+    if address == "Google is down":
+        raise GeocoderUnavailable("Google Maps timed out")
     if address not in ADDRESSES:
         raise AddressNotFound(address)
     return ADDRESSES[address]
@@ -110,6 +112,14 @@ def test_unknown_address_shows_a_friendly_message(client):
     assert response.status_code == 200
     page = response.get_data(as_text=True)
     assert "couldn&#39;t find" in page and "Nowhere Lane 999" in page
+    assert "Distance (mi)" not in page
+
+
+def test_unavailable_geocoder_shows_a_friendly_message(client):
+    response = plan(client, destination="Google is down")
+    assert response.status_code == 200
+    page = response.get_data(as_text=True)
+    assert "couldn&#39;t look up" in page
     assert "Distance (mi)" not in page
 
 

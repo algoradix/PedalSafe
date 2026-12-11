@@ -7,7 +7,7 @@ from pathlib import Path
 
 from flask import Flask, render_template, request
 
-from scripts.geocoding import AddressNotFound
+from scripts.geocoding import AddressNotFound, GeocoderUnavailable
 from scripts.route_planner import NoRoute, generate_route
 from scripts.maps import base_map
 
@@ -29,6 +29,9 @@ def create_app(network, geocoder):
             except AddressNotFound as error:
                 return _error_page(f"We couldn't find \"{error.address}\". "
                                    "Try a fuller address, e.g. with the borough or zip code.")
+            except GeocoderUnavailable:
+                return _error_page("We couldn't look up those addresses right now. "
+                                   "Please try again in a moment.")
             except NoRoute:
                 return _error_page("No bike Route found between those addresses. "
                                    "Try a nearby starting point or destination.")
