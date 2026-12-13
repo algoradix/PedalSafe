@@ -9,7 +9,7 @@ from flask import Flask, render_template, request
 
 from scripts.geocoding import AddressNotFound, GeocoderUnavailable
 from scripts.route_planner import NoRoute, generate_route
-from scripts.maps import base_map
+from scripts.maps import base_map, legend
 
 ROOT = Path(__file__).resolve().parent.parent  # holds templates/ and static/
 
@@ -38,6 +38,7 @@ def create_app(network, geocoder):
             return render_template("index.html",
                                    route_map=route_map,
                                    estimate=estimate,
+                                   legend=legend(),
                                    origin_address=origin_address,
                                    destination_address=destination_address)
 

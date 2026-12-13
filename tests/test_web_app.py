@@ -199,3 +199,16 @@ def test_a_link_joins_the_protected_lines_around_it(serve):
 def test_stairs_are_dashed_grey_and_apart_from_no_lane(serve):
     page = route_page(serve, (None, 1000), ("7", 100), (None, 1000))
     assert drawn_lines(page) == [("red", False, 2), ("grey", True, 2), ("red", False, 2)]
+
+
+def legend_entries(page):
+    """The page's legend, as (label, colour, dashed)."""
+    return [(label.strip(), colour, line == "dashed") for line, colour, label in re.findall(
+        r'class="swatch" style="border-top: 4px (solid|dashed) (\w+)"></span>([^<]+)</li>', page)]
+
+
+def test_route_page_has_a_legend_of_every_protection_level_and_stairs(client):
+    assert legend_entries(plan(client).get_data(as_text=True)) == [
+        ("Protected", "green", False), ("Painted", "blue", False), ("Shared", "orange", False),
+        ("No lane", "red", False), ("Stairs", "grey", True),
+    ]
