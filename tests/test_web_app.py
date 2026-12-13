@@ -178,3 +178,24 @@ def route_page(serve, *stretches):
 def test_consecutive_segments_at_the_same_protection_level_are_one_line(serve):
     page = route_page(serve, ("1", 1000), ("1", 1000), ("2", 1000))
     assert drawn_lines(page) == [("green", False, 3), ("blue", False, 2)]
+
+
+@pytest.mark.parametrize("bike_lane, colour", [
+    ("1", "green"), ("2", "blue"), ("3", "orange"), (None, "red"),
+    ("4", "green"),                   # links are Protected
+    ("5", "blue"), ("9", "blue"),     # I <-> II: Painted
+    ("8", "orange"), ("10", "orange"),  # I <-> III: Shared
+    ("6", "orange"), ("11", "orange"),  # II <-> III: Shared
+])
+def test_each_segment_is_coloured_by_its_lesser_protection(serve, bike_lane, colour):
+    assert drawn_lines(route_page(serve, (bike_lane, 1000))) == [(colour, False, 2)]
+
+
+def test_a_link_joins_the_protected_lines_around_it(serve):
+    page = route_page(serve, ("1", 1000), ("4", 100), ("1", 1000))
+    assert drawn_lines(page) == [("green", False, 4)]
+
+
+def test_stairs_are_dashed_grey_and_apart_from_no_lane(serve):
+    page = route_page(serve, (None, 1000), ("7", 100), (None, 1000))
+    assert drawn_lines(page) == [("red", False, 2), ("grey", True, 2), ("red", False, 2)]

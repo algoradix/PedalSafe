@@ -2,16 +2,27 @@
 import folium
 
 from scripts.protection import ProtectionLevel, protection_level
+from scripts.routing import LaneClass
 
 NYC_CENTRE = (40.7128, -74.0060)  # (lat, lng)
 NYC_ZOOM = 11
 
-PROTECTION_COLOURS = {
-    ProtectionLevel.PROTECTED: "green",
-    ProtectionLevel.PAINTED: "blue",
-    ProtectionLevel.SHARED: "orange",
-    ProtectionLevel.NO_LANE: "red",
+STAIRS = "Stairs"  # drawn apart, though Stairs count as No lane
+
+# How each Protection Level, and Stairs, is drawn: (colour, dash pattern or None).
+LINE_STYLES = {
+    ProtectionLevel.PROTECTED: ("green", None),
+    ProtectionLevel.PAINTED: ("blue", None),
+    ProtectionLevel.SHARED: ("orange", None),
+    ProtectionLevel.NO_LANE: ("red", None),
+    STAIRS: ("grey", "8 8"),
 }
+
+
+def legend():
+    """(label, colour, dashed) for every line style a Route can be drawn in."""
+    return [(getattr(key, "label", key), colour, dash is not None)
+            for key, (colour, dash) in LINE_STYLES.items()]
 
 
 def base_map():
@@ -26,9 +37,10 @@ def route_map(route):
     in that level's colour.
     """
     m = _new_map()
-    for level, points in _runs(route.segments):
+    for style, points in _runs(route.segments):
+        colour, dash = LINE_STYLES[style]
         folium.PolyLine([(lat, lng) for lng, lat in points],
-                        color=PROTECTION_COLOURS[level], weight=5, opacity=0.8).add_to(m)
+                        color=colour, dash_array=dash, weight=5, opacity=0.8).add_to(m)
     lngs = [lng for segment in route.segments for lng, _ in segment.geometry]
     lats = [lat for segment in route.segments for _, lat in segment.geometry]
     m.fit_bounds([[min(lats), min(lngs)], [max(lats), max(lngs)]])
@@ -36,15 +48,16 @@ def route_map(route):
 
 
 def _runs(segments):
-    """(Protection Level, points as (lng, lat)) for each run of consecutive Segments
-    at the same level. Each run starts where the previous one ends."""
+    """(line style, points as (lng, lat)) for each run of consecutive Segments
+    drawn alike: Stairs, or else the same Protection Level. Each run starts where
+    the previous one ends."""
     runs = []
     for segment in segments:
-        level = protection_level(segment.lane_class)
-        if runs and runs[-1][0] == level:
+        style = STAIRS if segment.lane_class is LaneClass.STAIRS else protection_level(segment.lane_class)
+        if runs and runs[-1][0] == style:
             runs[-1][1].extend(segment.geometry[1:])
         else:
-            runs.append((level, list(segment.geometry)))
+            runs.append((style, list(segment.geometry)))
     return runs
 
 
