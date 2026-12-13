@@ -24,3 +24,33 @@ label {
 }
 
 
+
+.address-field {
+  position: relative;
+  display: inline-block;
+}
+
+.address-suggestions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  background: #fff;
+  border: 1px solid #999;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.address-suggestions [role="option"] {
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.address-suggestions [role="option"]:hover,
+.address-suggestions [aria-selected="true"] {
+  background: #e6f0ff;
+}

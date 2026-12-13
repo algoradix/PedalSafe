@@ -9,6 +9,7 @@ suite runs offline. Later address-entry tests stub GeoSearch with
 Run them with `pytest -m browser`; skip them with `pytest -m "not browser"`.
 One-off setup: `python -m playwright install chromium`.
 """
+import json
 import threading
 
 import pytest
@@ -54,3 +55,117 @@ def test_a_typed_address_is_planned_into_a_route(page, live_server):
     expect(page).to_have_url(live_server + "/?origin=Washington+Square+Park&destination=Union+Square")
     expect(page.locator("body")).to_contain_text("Distance (mi): 0.57")
     expect(page.locator("body")).to_contain_text("≈ 3 min")
+
+
+AUTOCOMPLETE = "https://geosearch.planninglabs.nyc/v2/autocomplete**"
+
+UNION_SQUARE_SUGGESTIONS = [
+    "7 UNION SQUARE, New York, NY, USA",
+    "15 UNION SQUARE, New York, NY, USA",
+    "29 UNION SQUARE, New York, NY, USA",
+]
+
+
+def _feature(label):
+    return {
+        "type": "Feature",
+        "geometry": {"type": "Point", "coordinates": [-73.991754, 40.7357]},
+        "properties": {"label": label},
+    }
+
+
+@pytest.fixture
+def geosearch(page):
+    """GeoSearch autocomplete, stubbed to offer Union Square Address Suggestions.
+
+    Returns the URLs of the requests the page sent to it.
+    """
+    calls = []
+
+    def suggest(route):
+        calls.append(route.request.url)
+        route.fulfill(
+            status=200,
+            content_type="application/json",
+            headers={"Access-Control-Allow-Origin": "*"},
+            body=json.dumps({
+                "type": "FeatureCollection",
+                "features": [_feature(label) for label in UNION_SQUARE_SUGGESTIONS],
+            }),
+        )
+
+    page.route(AUTOCOMPLETE, suggest)
+    return calls
+
+
+def test_address_suggestions_appear_while_typing(page, live_server, geosearch):
+    page.goto(live_server)
+    page.get_by_label("Destination").press_sequentially("union sq", delay=30)
+
+    options = page.get_by_role("listbox").get_by_role("option")
+    expect(options).to_have_text(UNION_SQUARE_SUGGESTIONS)
+    assert len(geosearch) == 1, "requests are debounced while the rider types"
+    assert "text=union+sq" in geosearch[0]
+
+
+def test_an_address_suggestion_can_be_picked_with_the_mouse(page, live_server, geosearch):
+    page.goto(live_server)
+    destination = page.get_by_label("Destination")
+    destination.press_sequentially("union sq")
+
+    page.get_by_role("option", name="15 UNION SQUARE, New York, NY, USA").click()
+
+    expect(destination).to_have_value("15 UNION SQUARE, New York, NY, USA")
+    expect(page.get_by_role("listbox")).to_be_hidden()
+
+
+def test_an_address_suggestion_can_be_picked_with_the_keyboard(page, live_server, geosearch):
+    page.goto(live_server)
+    destination = page.get_by_label("Destination")
+    destination.press_sequentially("union sq")
+    expect(page.get_by_role("option")).to_have_count(3)
+
+    destination.press("ArrowDown")
+    destination.press("ArrowDown")
+    expect(page.get_by_role("option", name="15 UNION SQUARE, New York, NY, USA")).to_have_attribute(
+        "aria-selected", "true"
+    )
+    destination.press("Enter")
+
+    expect(destination).to_have_value("15 UNION SQUARE, New York, NY, USA")
+    expect(page.get_by_role("listbox")).to_be_hidden()
+    expect(page).to_have_url(live_server + "/")  # picking with Enter doesn't submit the form
+
+
+def test_escape_closes_the_address_suggestions(page, live_server, geosearch):
+    page.goto(live_server)
+    origin = page.get_by_label("Origin")
+    origin.press_sequentially("union sq")
+    expect(page.get_by_role("option")).to_have_count(3)
+
+    origin.press("Escape")
+
+    expect(page.get_by_role("listbox")).to_be_hidden()
+    expect(origin).to_have_value("union sq")
+
+
+@pytest.mark.parametrize("failure", ["unreachable", "server error"])
+def test_typing_and_planning_still_work_when_geosearch_fails(page, live_server, failure):
+    def fail(route):
+        if failure == "unreachable":
+            route.abort()
+        else:
+            route.fulfill(status=500, body="Internal Server Error")
+
+    page.route(AUTOCOMPLETE, fail)
+    page.goto(live_server)
+    page.get_by_label("Origin").press_sequentially("Washington Square Park")
+    with page.expect_request(AUTOCOMPLETE):
+        page.get_by_label("Destination").press_sequentially("Union Square")
+
+    expect(page.get_by_role("listbox")).to_be_hidden()
+    expect(page.locator(".error")).to_have_count(0)
+    page.get_by_role("button", name="Generate map").click()
+
+    expect(page.locator("body")).to_contain_text("Distance (mi): 0.57")
+    expect(page.locator(".error")).to_have_count(0)
