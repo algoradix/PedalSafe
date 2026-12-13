@@ -20,25 +20,29 @@ BUILD_COMMAND = "python -m scripts.build_network"
 
 FERRY = "14"  # rw_type of ferry routes, which are not ridden
 
-# Route choice: each Segment costs the priority of its Lane Class (lower is
-# preferred), regardless of length. bike_lane codes in the source data:
+# Route choice: each Segment costs its Safety Cost, i.e. its length times the
+# Safety Penalty of its Lane Class (lower is preferred). This is the one table
+# to tune the trade-off between protection and distance. bike_lane codes in
+# the source data:
 #   1 Class I   2 Class II   3 Class III   4 Link   7 Stairs
 #   5 begins I, ends II    9 begins II, ends I
 #   8 begins I, ends III   10 begins III, ends I
 #   6 begins II, ends III  11 begins III, ends II
-LANE_CLASS_PRIORITY = {
-    "1": 1,
-    "7": 2, "4": 2,
-    "5": 3, "9": 3,
-    "2": 4,
-    "8": 5, "10": 5,
-    "6": 6, "11": 6,
-    "3": 7,
+# A Segment that changes Lane Class partway takes the average of the two.
+CLASS_I, CLASS_II, CLASS_III, NO_LANE = 1.0, 1.5, 2.0, 3.0
+SAFETY_PENALTY = {
+    "1": CLASS_I,
+    "2": CLASS_II,
+    "3": CLASS_III,
+    "4": 1.0,  # Link
+    "7": 4.0,  # Stairs
+    "5": (CLASS_I + CLASS_II) / 2, "9": (CLASS_II + CLASS_I) / 2,
+    "8": (CLASS_I + CLASS_III) / 2, "10": (CLASS_III + CLASS_I) / 2,
+    "6": (CLASS_II + CLASS_III) / 2, "11": (CLASS_III + CLASS_II) / 2,
 }
-NO_LANE_PRIORITY = 8
 
 # Edge attributes in the Street Network graph.
-PRIORITY = "bike_lane_weight"
+SAFETY_COST = "safety_cost"
 LENGTH_FT = "shape_leng_float"
 
 
@@ -77,10 +81,11 @@ def build_network(segments):
     against = segments["trafdir"] == "TF"
     segments.loc[against, "geometry"] = segments.loc[against, "geometry"].reverse()
     segments["one_way"] = ~((segments["bike_trafd"] == "TW") | (segments["trafdir"] == "TW"))
-    segments[PRIORITY] = segments["bike_lane"].map(LANE_CLASS_PRIORITY).fillna(NO_LANE_PRIORITY).astype(int)
     segments[LENGTH_FT] = segments["shape_leng"].astype(float)
+    penalty = segments["bike_lane"].map(SAFETY_PENALTY).fillna(NO_LANE)
+    segments[SAFETY_COST] = segments[LENGTH_FT] * penalty
     graph = momepy.gdf_to_nx(
-        segments[["geometry", "one_way", PRIORITY, LENGTH_FT]],
+        segments[["geometry", "one_way", SAFETY_COST, LENGTH_FT]],
         approach="primal", directed=True, multigraph=True, oneway_column="one_way",
     )
     # Keep only what routing needs, so the saved network stays small in memory.
@@ -115,7 +120,7 @@ def plan_route(network, origin_lnglat, destination_lnglat):
     origin = network.nearest_point(origin_lnglat)
     destination = network.nearest_point(destination_lnglat)
     try:
-        nodes = nx.shortest_path(network.graph, origin, destination, weight=PRIORITY)
+        nodes = nx.shortest_path(network.graph, origin, destination, weight=SAFETY_COST)
     except nx.NetworkXNoPath:
         return None
     return Route(nodes=nodes, length_ft=_length_ft(network.graph, nodes))
@@ -125,6 +130,6 @@ def _length_ft(graph, nodes):
     # Between consecutive nodes, the Segment ridden is the cheapest one, as in routing.
     total = 0.0
     for u, v in zip(nodes, nodes[1:]):
-        ridden = min(graph[u][v].values(), key=lambda segment: segment[PRIORITY])
+        ridden = min(graph[u][v].values(), key=lambda segment: segment[SAFETY_COST])
         total += ridden[LENGTH_FT]
     return total

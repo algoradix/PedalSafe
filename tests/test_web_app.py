@@ -3,6 +3,8 @@
 Geocoding is a fake (a dict lookup); the Google travel-time call is stubbed on
 googlemaps.Client as in the benchmark.
 """
+import re
+
 import geopandas
 import googlemaps
 import pytest
@@ -48,6 +50,25 @@ def one_way_towards_washington_sq():
     return routing.build_network(geopandas.GeoDataFrame(
         [street("TW", WASHINGTON_SQ, MIDWAY), street("FT", UNION_SQ, MIDWAY)], geometry="geometry"
     ))
+
+
+def protected_detour_or_direct_no_lane(direct_ft, detour_ft):
+    """Washington Square -> Union Square: a direct street with no bike lane, or a
+    Class I detour via a point off to the side, each half `detour_ft` / 2 long."""
+    aside = (-73.9900, 40.7310)
+    def street(bike_lane, length, *points):
+        return {"geometry": LineString(points), "trafdir": "TW", "bike_trafd": None,
+                "bike_lane": bike_lane, "rw_type": "1", "shape_leng": str(length)}
+    return routing.build_network(geopandas.GeoDataFrame([
+        street(None, direct_ft, WASHINGTON_SQ, UNION_SQ),
+        street("1", detour_ft / 2, WASHINGTON_SQ, aside),
+        street("1", detour_ft / 2, aside, UNION_SQ),
+    ], geometry="geometry"))
+
+
+def distance_mi(page):
+    """The Route distance shown to the rider."""
+    return float(re.search(r"Distance \(mi\): </b>\s*<span>\s*([\d.]+)", page).group(1))
 
 
 def plan(client, origin="Washington Square Park", destination="Union Square"):
@@ -156,3 +177,15 @@ def no_file_access(*args, **kwargs):
 def road_data_snapshot():
     road_data = routing.ROOT / "road_data"
     return sorted((p.name, p.stat().st_size, p.stat().st_mtime_ns) for p in road_data.iterdir())
+
+
+def test_slightly_longer_protected_route_is_chosen_over_a_shorter_no_lane_route(serve):
+    # 2640 ft protected (0.50 mi) against 2112 ft with no bike lane (0.40 mi).
+    page = plan(serve(protected_detour_or_direct_no_lane(2112, 2640))).get_data(as_text=True)
+    assert distance_mi(page) == 0.5
+
+
+def test_much_shorter_no_lane_route_is_chosen_over_a_vastly_longer_protected_one(serve):
+    # 2112 ft with no bike lane (0.40 mi) against 10560 ft protected (2.00 mi).
+    page = plan(serve(protected_detour_or_direct_no_lane(2112, 10560))).get_data(as_text=True)
+    assert distance_mi(page) == 0.4

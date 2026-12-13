@@ -41,6 +41,8 @@ python -m scripts.build_network
 ```
 This reads `road_data/nyc_road_data.geojson` and writes `road_data/street_network.pickle` (git-ignored, ~20 MB, ~10 s). The app loads it at startup and refuses to start if it is missing.
 
+Routes are chosen on Safety Cost: each Segment's length × the Safety Penalty of its Lane Class (one table, `SAFETY_PENALTY` in `scripts/routing.py`). Safety Costs are stored in the built network, so **rebuild the Street Network after changing the penalties, or if yours was built before Safety Cost routing** (an old network lacks Safety Costs and cannot plan Routes).
+
 ## Run
 ```
 python main.py

@@ -80,26 +80,44 @@ def test_ferry_segments_are_excluded():
     assert route_nodes(net, A, C) == [A, B, C]
 
 
-def test_route_prefers_a_protected_detour_over_a_shorter_unprotected_street():
-    # Characterisation of today's Lane Class priority rule (each Segment costs its
-    # priority, 1 for Class I ... 8 for no lane, regardless of length). The Safety
-    # Cost change will deliberately update this test.
-    E = (0.5, -3.0)
-    net = network(
-        segment(A, B, length=100),                    # no bike lane, short
-        segment(A, E, bike_lane="1", length=2000),    # Class I, long way round
-        segment(E, B, bike_lane="1", length=2000),
+def stairs_or_no_lane_detour(stairs_ft, detour_ft):
+    """A -> B: straight up a flight of Stairs, or round by a street with no bike lane."""
+    E = (0.5, -1.0)
+    return network(
+        segment(A, B, bike_lane="7", length=stairs_ft),
+        segment(A, E, length=detour_ft / 2),
+        segment(E, B, length=detour_ft / 2),
     )
-    assert route_nodes(net, A, B) == [A, E, B]
 
 
-def test_route_takes_a_class_iii_street_over_two_class_ii_segments():
-    # Characterisation: priorities 7 (one Class III) beat 4 + 4 (two Class II).
+def test_stairs_are_avoided_when_they_save_little_distance():
+    assert route_nodes(stairs_or_no_lane_detour(1000, 1200), A, B) != [A, B]
+
+
+def test_stairs_are_taken_when_they_save_a_lot_of_distance():
+    assert route_nodes(stairs_or_no_lane_detour(1000, 2000), A, B) == [A, B]
+
+
+def test_segment_changing_lane_class_costs_between_its_two_classes():
+    # A -> B begins Class I, ends Class III (1000 ft); the Class I detour is
+    # dearer than an all-Class-I street but cheaper than an all-Class-III one.
+    def net(detour_ft):
+        E = (0.5, -1.0)
+        return network(
+            segment(A, B, bike_lane="8", length=1000),
+            segment(A, E, bike_lane="1", length=detour_ft / 2),
+            segment(E, B, bike_lane="1", length=detour_ft / 2),
+        )
+    assert route_nodes(net(1400), A, B) != [A, B]
+    assert route_nodes(net(1600), A, B) == [A, B]
+
+
+def test_route_takes_a_class_iii_street_over_a_longer_class_ii_detour():
     E = (0.5, -1.0)
     net = network(
-        segment(A, B, bike_lane="3"),
-        segment(A, E, bike_lane="2"),
-        segment(E, B, bike_lane="2"),
+        segment(A, B, bike_lane="3", length=1000),
+        segment(A, E, bike_lane="2", length=1118),
+        segment(E, B, bike_lane="2", length=1118),
     )
     assert route_nodes(net, A, B) == [A, B]
 
