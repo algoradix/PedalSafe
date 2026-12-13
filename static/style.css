@@ -11,4 +11,16 @@ label {
   text-align: right;
 }
 
+.legend {
+  list-style: none;
+  padding: 0;
+}
+
+.legend .swatch {
+  display: inline-block;
+  width: 24px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
 
