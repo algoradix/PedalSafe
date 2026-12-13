@@ -63,6 +63,20 @@
         <br />
         <b>Travel Time: </b>
         <span style="margin-bottom: 10px">≈ {{ estimate.travel_time_min }} min</span>
+        <br />
+        <b>Safety Breakdown: </b>
+        <span class="safety-breakdown">
+          {%- for level, percent in safety_breakdown -%}
+          {{ level.label }} {{ percent }}%{% if not loop.last %} · {% endif %}
+          {%- endfor -%}
+        </span>
+        {% endif %}
+        {% if legend %}
+        <ul class="legend">
+          {% for label, colour, dashed in legend %}
+          <li><span class="swatch" style="border-top: 4px {{ 'dashed' if dashed else 'solid' }} {{ colour }}"></span>{{ label }}</li>
+          {% endfor %}
+        </ul>
         {% endif %}
       </div>
     </div>

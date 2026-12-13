@@ -12,7 +12,7 @@ from flask import Flask, render_template, request
 
 from scripts.geocoding import AddressNotFound, GeocoderUnavailable
 from scripts.route_planner import NoRoute, generate_route
-from scripts.maps import base_map
+from scripts.maps import base_map, legend
 
 ROOT = Path(__file__).resolve().parent.parent  # holds templates/ and static/
 
@@ -39,7 +39,7 @@ def create_app(network, geocoder):
             return page(missing="origin" if not origin_address else "destination")
 
         try:
-            route_map, estimate = generate_route(
+            route_map, estimate, breakdown = generate_route(
                 network, geocoder, origin_address, destination_address
             )
         except AddressNotFound as error:
@@ -51,6 +51,7 @@ def create_app(network, geocoder):
         except NoRoute:
             return page(error="No bike Route found between those addresses. "
                               "Try a nearby starting point or destination.")
-        return page(route_map=route_map, estimate=estimate)
+        return page(route_map=route_map, estimate=estimate,
+                    legend=legend(), safety_breakdown=breakdown)
 
     return app
