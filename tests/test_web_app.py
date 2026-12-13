@@ -3,6 +3,10 @@
 Geocoding is a fake (a dict lookup). Travel Time is computed locally, so no
 travel-time service is involved.
 """
+import html
+import json
+import re
+
 import geopandas
 import googlemaps
 import pytest
@@ -141,3 +145,36 @@ def no_file_access(*args, **kwargs):
 def road_data_snapshot():
     road_data = routing.ROOT / "road_data"
     return sorted((p.name, p.stat().st_size, p.stat().st_mtime_ns) for p in road_data.iterdir())
+
+
+# --- Route display: Protection Level colours, legend and Safety Breakdown ---
+
+def chain(*stretches):
+    """Washington Square -> Union Square as consecutive two-way Segments, given as
+    (bike_lane code or None, length in ft), with evenly spaced points between them."""
+    n = len(stretches)
+    points = [(WASHINGTON_SQ[0] + (UNION_SQ[0] - WASHINGTON_SQ[0]) * i / n,
+               WASHINGTON_SQ[1] + (UNION_SQ[1] - WASHINGTON_SQ[1]) * i / n) for i in range(n + 1)]
+    return routing.build_network(geopandas.GeoDataFrame([{
+        "geometry": LineString([points[i], points[i + 1]]), "trafdir": "TW", "bike_trafd": None,
+        "bike_lane": bike_lane, "rw_type": "1", "shape_leng": str(length_ft),
+    } for i, (bike_lane, length_ft) in enumerate(stretches)], geometry="geometry"))
+
+
+def drawn_lines(page):
+    """The lines drawn on the page's map, as (colour, dashed, number of points)."""
+    script = html.unescape(html.unescape(page))  # the map sits in a srcdoc, escaped twice
+    lines = []
+    for points, options in re.findall(r"L\.polyline\(\s*(\[\[.*?\]\]),\s*(\{.*?\})\s*\)", script, re.S):
+        options = json.loads(options)
+        lines.append((options["color"], bool(options.get("dashArray")), len(json.loads(points))))
+    return lines
+
+
+def route_page(serve, *stretches):
+    return plan(serve(chain(*stretches))).get_data(as_text=True)
+
+
+def test_consecutive_segments_at_the_same_protection_level_are_one_line(serve):
+    page = route_page(serve, ("1", 1000), ("1", 1000), ("2", 1000))
+    assert drawn_lines(page) == [("green", False, 3), ("blue", False, 2)]

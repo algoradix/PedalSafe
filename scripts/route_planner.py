@@ -36,4 +36,4 @@ def generate_route(street_network, geocoder, origin_address, destination_address
     route = plan_route(street_network, geocoder(origin_address), geocoder(destination_address))
     if route is None:
         raise NoRoute(f"No Route from {origin_address!r} to {destination_address!r}")
-    return route_map(route.nodes), distance_and_time(route)
+    return route_map(route), distance_and_time(route)
