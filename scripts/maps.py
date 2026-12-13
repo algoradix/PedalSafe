@@ -1,4 +1,6 @@
 """Map pages: base tiles plus, at most, the Route. No street-network data is embedded."""
+from enum import Enum
+
 import folium
 
 from scripts.protection import ProtectionLevel, protection_level
@@ -7,22 +9,33 @@ from scripts.routing import LaneClass
 NYC_CENTRE = (40.7128, -74.0060)  # (lat, lng)
 NYC_ZOOM = 11
 
-STAIRS = "Stairs"  # drawn apart, though Stairs count as No lane
 
-# How each Protection Level, and Stairs, is drawn: (colour, dash pattern or None).
-LINE_STYLES = {
-    ProtectionLevel.PROTECTED: ("green", None),
-    ProtectionLevel.PAINTED: ("blue", None),
-    ProtectionLevel.SHARED: ("orange", None),
-    ProtectionLevel.NO_LANE: ("red", None),
-    STAIRS: ("grey", "8 8"),
-}
+class RouteLine(Enum):
+    """How a stretch of Route is drawn: in the style of its Protection Level, or
+    apart as Stairs, though Stairs count as No lane. Values: (label, colour, dash
+    pattern or None)."""
+    PROTECTED = (ProtectionLevel.PROTECTED.label, "green", None)
+    PAINTED = (ProtectionLevel.PAINTED.label, "blue", None)
+    SHARED = (ProtectionLevel.SHARED.label, "orange", None)
+    NO_LANE = (ProtectionLevel.NO_LANE.label, "red", None)
+    STAIRS = ("Stairs", "grey", "8 8")
+
+    def __init__(self, label, colour, dash):
+        self.label = label
+        self.colour = colour
+        self.dash = dash
+
+    @classmethod
+    def of(cls, lane_class):
+        """The line a Segment with this Lane Class (None: no bike lane) is drawn as."""
+        if lane_class is LaneClass.STAIRS:
+            return cls.STAIRS
+        return cls[protection_level(lane_class).name]
 
 
 def legend():
     """(label, colour, dashed) for every line style a Route can be drawn in."""
-    return [(getattr(key, "label", key), colour, dash is not None)
-            for key, (colour, dash) in LINE_STYLES.items()]
+    return [(line.label, line.colour, line.dash is not None) for line in RouteLine]
 
 
 def base_map():
@@ -37,10 +50,9 @@ def route_map(route):
     in that level's colour.
     """
     m = _new_map()
-    for style, points in _runs(route.segments):
-        colour, dash = LINE_STYLES[style]
+    for line, points in _runs(route.segments):
         folium.PolyLine([(lat, lng) for lng, lat in points],
-                        color=colour, dash_array=dash, weight=5, opacity=0.8).add_to(m)
+                        color=line.colour, dash_array=line.dash, weight=5, opacity=0.8).add_to(m)
     lngs = [lng for segment in route.segments for lng, _ in segment.geometry]
     lats = [lat for segment in route.segments for _, lat in segment.geometry]
     m.fit_bounds([[min(lats), min(lngs)], [max(lats), max(lngs)]])
@@ -48,16 +60,16 @@ def route_map(route):
 
 
 def _runs(segments):
-    """(line style, points as (lng, lat)) for each run of consecutive Segments
+    """(RouteLine, points as (lng, lat)) for each run of consecutive Segments
     drawn alike: Stairs, or else the same Protection Level. Each run starts where
     the previous one ends."""
     runs = []
     for segment in segments:
-        style = STAIRS if segment.lane_class is LaneClass.STAIRS else protection_level(segment.lane_class)
-        if runs and runs[-1][0] == style:
+        line = RouteLine.of(segment.lane_class)
+        if runs and runs[-1][0] is line:
             runs[-1][1].extend(segment.geometry[1:])
         else:
-            runs.append((style, list(segment.geometry)))
+            runs.append((line, list(segment.geometry)))
     return runs
 
 
