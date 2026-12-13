@@ -7,7 +7,7 @@ import geopandas
 import pytest
 from shapely.geometry import LineString
 
-from scripts.routing import build_network, load_network, plan_route, save_network
+from scripts.routing import LaneClass, build_network, load_network, plan_route, save_network
 
 A, B, C, D = (0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)
 
@@ -165,3 +165,22 @@ def test_saved_network_plans_the_same_routes(tmp_path):
 def test_loading_an_unbuilt_network_says_how_to_build_it(tmp_path):
     with pytest.raises(FileNotFoundError, match="python -m scripts.build_network"):
         load_network(tmp_path / "missing.pickle")
+
+
+def test_route_knows_its_segments_in_riding_order():
+    # Mixed Lane Classes, with a bend in the middle Segment; the last Segment is
+    # stored against the riding direction (two-way street), so its geometry is
+    # turned round to follow the Route.
+    bend = (1.5, 0.5)
+    net = network(
+        segment(A, B, bike_lane="1", length=300),
+        segment(B, bend, C, bike_lane="5", length=450),
+        segment(D, C, length=200),
+    )
+    route = plan_route(net, A, D)
+    assert [(s.geometry, s.length_ft, s.lane_class) for s in route.segments] == [
+        ([A, B], 300, LaneClass.CLASS_I),
+        ([B, bend, C], 450, LaneClass.BEGINS_I_ENDS_II),
+        ([C, D], 200, None),
+    ]
+    assert route.length_ft == 950
