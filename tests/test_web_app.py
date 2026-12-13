@@ -252,7 +252,7 @@ def test_consecutive_segments_at_the_same_protection_level_are_one_line(serve):
 
 @pytest.mark.parametrize("bike_lane, colour", [
     ("1", "green"), ("2", "blue"), ("3", "orange"), (None, "red"),
-    ("4", "green"),                   # links are Protected
+    ("4", "green"),                   # Links are Protected
     ("5", "blue"), ("9", "blue"),     # I <-> II: Painted
     ("8", "orange"), ("10", "orange"),  # I <-> III: Shared
     ("6", "orange"), ("11", "orange"),  # II <-> III: Shared
@@ -261,7 +261,7 @@ def test_each_segment_is_coloured_by_its_lesser_protection(serve, bike_lane, col
     assert drawn_lines(route_page(serve, (bike_lane, 1000))) == [(colour, False, 2)]
 
 
-def test_a_link_joins_the_protected_lines_around_it(serve):
+def test_a_Link_joins_the_protected_lines_around_it(serve):
     page = route_page(serve, ("1", 1000), ("4", 100), ("1", 1000))
     assert drawn_lines(page) == [("green", False, 4)]
 
@@ -294,7 +294,7 @@ def safety_breakdown(page):
      "Protected 62% · Painted 25% · Shared 8% · No lane 5%"),
     # most protected first, whatever the riding order; levels at 0% are left out
     ([(None, 300), ("1", 700)], "Protected 70% · No lane 30%"),
-    # stairs count as No lane; links as Protected
+    # Stairs count as No lane; Links as Protected
     ([("1", 400), ("4", 100), ("7", 250), (None, 250)], "Protected 50% · No lane 50%"),
     # whole percentages still sum to 100
     ([("1", 1000), ("2", 1000), ("3", 1000)], "Protected 34% · Painted 33% · Shared 33%"),
