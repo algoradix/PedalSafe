@@ -44,20 +44,25 @@ class LaneClass(Enum):
 # Safety Penalty of its Lane Class (lower is preferred). This is the one table
 # to tune the trade-off between protection and distance. A Segment that
 # changes Lane Class partway takes the average of its two classes.
-CLASS_I, CLASS_II, CLASS_III, NO_LANE = 1.0, 1.5, 2.0, 3.0
+PENALTY_CLASS_I = 1.0
+PENALTY_CLASS_II = 1.5
+PENALTY_CLASS_III = 2.0
+PENALTY_NO_LANE = 3.0
+PENALTY_LINK = 1.0
+PENALTY_STAIRS = 4.0
 SAFETY_PENALTY = {
-    LaneClass.CLASS_I: CLASS_I,
-    LaneClass.CLASS_II: CLASS_II,
-    LaneClass.CLASS_III: CLASS_III,
-    None: NO_LANE,
-    LaneClass.LINK: 1.0,
-    LaneClass.STAIRS: 4.0,
-    LaneClass.BEGINS_I_ENDS_II: (CLASS_I + CLASS_II) / 2,
-    LaneClass.BEGINS_II_ENDS_I: (CLASS_II + CLASS_I) / 2,
-    LaneClass.BEGINS_I_ENDS_III: (CLASS_I + CLASS_III) / 2,
-    LaneClass.BEGINS_III_ENDS_I: (CLASS_III + CLASS_I) / 2,
-    LaneClass.BEGINS_II_ENDS_III: (CLASS_II + CLASS_III) / 2,
-    LaneClass.BEGINS_III_ENDS_II: (CLASS_III + CLASS_II) / 2,
+    LaneClass.CLASS_I: PENALTY_CLASS_I,
+    LaneClass.CLASS_II: PENALTY_CLASS_II,
+    LaneClass.CLASS_III: PENALTY_CLASS_III,
+    None: PENALTY_NO_LANE,
+    LaneClass.LINK: PENALTY_LINK,
+    LaneClass.STAIRS: PENALTY_STAIRS,
+    LaneClass.BEGINS_I_ENDS_II: (PENALTY_CLASS_I + PENALTY_CLASS_II) / 2,
+    LaneClass.BEGINS_II_ENDS_I: (PENALTY_CLASS_II + PENALTY_CLASS_I) / 2,
+    LaneClass.BEGINS_I_ENDS_III: (PENALTY_CLASS_I + PENALTY_CLASS_III) / 2,
+    LaneClass.BEGINS_III_ENDS_I: (PENALTY_CLASS_III + PENALTY_CLASS_I) / 2,
+    LaneClass.BEGINS_II_ENDS_III: (PENALTY_CLASS_II + PENALTY_CLASS_III) / 2,
+    LaneClass.BEGINS_III_ENDS_II: (PENALTY_CLASS_III + PENALTY_CLASS_II) / 2,
 }
 
 # Edge attributes in the Street Network graph.
