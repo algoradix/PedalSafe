@@ -1,31 +1,13 @@
-from flask import Flask, render_template, request
-import geopandas
+"""The production web app: the built Street Network, geocoded with Google.
 
-from scripts.main_b_mod import *
+Serve with e.g. `gunicorn main:app`, after `python -m scripts.build_network`.
+"""
+from scripts import routing
+from scripts.geocoding import google_geocode
+from scripts.web import create_app
 
-
-app = Flask(__name__)
-
-@app.route("/", methods=('GET', 'POST'))
-def root():
-    
-    # GET method / default map
-    default_map = geopandas.read_file(filename="road_data/default_map_nyc.geojson")
-    default_map = default_map.explore()
-    default_map = default_map._repr_html_()
-
-    if request.method == 'POST':
-        origin_address = request.form['origin']
-        destination_address = request.form['destination']
-        route = generate_route(origin_address, destination_address) 
-        return render_template("index.html", 
-                               route_map=route[0], 
-                               route_distance_and_time=route[1], 
-                               origin_address=origin_address, 
-                               destination_address=destination_address)
-        
-    # GET return
-    return render_template("index.html", route_map=default_map)
+# Loaded once at startup; fails fast if the build command hasn't been run.
+app = create_app(routing.load_network(routing.NETWORK_PATH), google_geocode)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ PedalSafe Route Planner is a web app designed to calculate and visualize the _sa
 
 ## Features
 - **Dynamic Route Calculation:** Input an origin and destination to receive the optimal bike route, considering bike lane hierarchy, travel distance, and road network directionality.
-- **Visualization:** View the route on an interactive map with overlays for bike lanes and road networks.
+- **Visualization:** View the route on an interactive map.
 - **Distance and Time Estimates:** Get estimated distance and travel time for the bike route.
 
 ## Tools & Technologies Used
@@ -17,70 +17,74 @@ PedalSafe Route Planner is a web app designed to calculate and visualize the _sa
 - 🗺️ **Folium:** For map visualization.
 - 🧭 **Google Maps API:** For geocoding addresses and estimating travel times.
 
-## Installation
-1. Set up enviorment:
+## Setup
+Requires Python 3.12 or newer.
+
+1. Clone and install:
 ```
 git clone https://github.com/aless-x-code/PedalSafe.git
-cd pedalsafe
-```
-```
+cd PedalSafe
 python -m venv venv
-source venv/bin/activate  # On Windows use `venv\Scripts\activate`
-```
-```
-pip install -r requirements.txt
+source venv/bin/activate        # Windows: venv\Scripts\activate
+pip install -r requirements-dev.txt   # app + pytest; use requirements.txt for the app only
 ```
 
-2. Set up Google Maps API Key:
-
-Ensure you have a Google Maps API key and save it in a file named scripts/keys.py:
-
-```python
-def get_key():
-    return 'YOUR_GOOGLE_MAPS_API_KEY'
+2. Add your Google Maps API key. It is read from the `GOOGLE_MAPS_API_KEY` environment variable; either export it, or copy the example file and fill it in (`.env` is git-ignored):
 ```
+cp .env.example .env
+```
+Only two Google APIs are used: the **Geocoding API** (typed address → coordinates) and the legacy **Distance Matrix API** (bicycling travel time). Enable just those on the key.
 
-## Usage
-1. Local deployment:
+3. Build the Street Network (once, and again whenever the street data changes):
+```
+python -m scripts.build_network
+```
+This reads `road_data/nyc_road_data.geojson` and writes `road_data/street_network.pickle` (git-ignored, ~20 MB, ~10 s). The app loads it at startup and refuses to start if it is missing.
+
+## Run
 ```
 python main.py
 ```
-2. Access the local server:
+Then open http://127.0.0.1:8080, enter an origin and destination, and the Route is drawn on the map with its distance and estimated travel time. In production, serve with `gunicorn main:app`.
 
-Open a web browser and navigate to http://127.0.0.1:8080.
+## Tests
+```
+pytest
+```
+Runs offline; no API key or built network needed.
 
-3. Interact with the application:
+## Benchmark
+```
+python -m benchmark.run
+```
+Measures startup, Route latency, page size and server memory against the real app, with Google calls stubbed (offline, no key). Details in `benchmark/README.md`.
 
-- **Homepage:** By default, the application shows a default map of NYC, along with route inputs.
-- **Calculate Route:** Enter the origin and destination addresses in the form to calculate and visualize the bike route.
+Results on an Apple Silicon Mac (8 Routes, see `docs/benchmark.md`):
+
+| Metric | Before refactor | After |
+| --- | --- | --- |
+| Route latency, median | 45.7 s | 0.008 s |
+| Route latency, p95 | 49.7 s | 0.013 s |
+| Route result page size | 124.1 MiB | 9.2 KiB |
+| Server peak memory | 1266 MiB | 344 MiB |
+| Startup | 4.6 s | 2.05 s |
 
 ## File Structure
 ```
-pedalsafe
-│   README.md
-│   requirements.txt  
-│   main.py
-│   .gitignore
-│
-└───templates
-│   │   index.html
-│   
-└───static
-│   │   script.js
-│   │   style.css
-│   
-└───scripts
-│   │   keys.py
-│   │   main_b_mod.py
-│   
-└───road_data
-│   │   default_map_nyc.geojson
-│   │   nyc_road_data.geojson
-│   │   road_data_bike_mod.geojson
-│   │   roads_bike_mod.geojson
+main.py                  Entry point: loads the Street Network, creates the app (main:app)
+scripts/
+  web.py                 Flask app factory: create_app(network, geocoder)
+  routing.py             build_network / plan_route / save_network / load_network
+  build_network.py       Build command: street data -> road_data/street_network.pickle
+  geocoding.py           Typed address -> (lng, lat) via Google; AddressNotFound
+  route_planner.py       generate_route: plan the Route, draw it, estimate distance and time
+  maps.py                Base map and Route map (folium)
+  google_client.py       Shared Google Maps client (geocoding, travel time)
+  config.py              Reads GOOGLE_MAPS_API_KEY from the environment / .env
+benchmark/               Latency and memory benchmark (python -m benchmark.run)
+tests/                   pytest suite
+templates/, static/      Page template, JS and CSS
+road_data/               NYC street data (source) and the built Street Network
+docs/                    benchmark.md (results), ROADMAP.md
+GLOSSARY.md              Domain vocabulary (Segment, Lane Class, Route, Safety Cost, ...)
 ```
-- **main.py:** Main Flask application file.
-- **requirements.txt:** List of required Python packages.
-- **scripts/main_b_mod.py:** Contains functions for processing bike lane data, calculating routes, and generating maps.
-- **scripts/keys.py:** Stores Google Maps API key.
-
