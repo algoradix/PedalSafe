@@ -20,26 +20,24 @@ class ProtectionLevel(Enum):
         return self.value
 
 
-# A Segment that changes Lane Class partway counts at its lesser protection.
 _LEVEL = {
     LaneClass.CLASS_I: ProtectionLevel.PROTECTED,
     LaneClass.LINK: ProtectionLevel.PROTECTED,
     LaneClass.CLASS_II: ProtectionLevel.PAINTED,
-    LaneClass.BEGINS_I_ENDS_II: ProtectionLevel.PAINTED,
-    LaneClass.BEGINS_II_ENDS_I: ProtectionLevel.PAINTED,
     LaneClass.CLASS_III: ProtectionLevel.SHARED,
-    LaneClass.BEGINS_I_ENDS_III: ProtectionLevel.SHARED,
-    LaneClass.BEGINS_III_ENDS_I: ProtectionLevel.SHARED,
-    LaneClass.BEGINS_II_ENDS_III: ProtectionLevel.SHARED,
-    LaneClass.BEGINS_III_ENDS_II: ProtectionLevel.SHARED,
     LaneClass.STAIRS: ProtectionLevel.NO_LANE,
-    None: ProtectionLevel.NO_LANE,
 }
+_MOST_PROTECTED_FIRST = list(ProtectionLevel)
 
 
 def protection_level(lane_class):
-    """The Protection Level of a Segment with this Lane Class (None: no bike lane)."""
-    return _LEVEL[lane_class]
+    """The Protection Level of a Segment with this Lane Class (None: no bike lane).
+
+    A Segment that changes Lane Class partway counts at its lesser protection.
+    """
+    if lane_class is None:
+        return ProtectionLevel.NO_LANE
+    return max((_LEVEL[part] for part in lane_class.parts), key=_MOST_PROTECTED_FIRST.index)
 
 
 def safety_breakdown(route):
