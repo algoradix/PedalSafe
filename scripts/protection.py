@@ -40,3 +40,23 @@ _LEVEL = {
 def protection_level(lane_class):
     """The Protection Level of a Segment with this Lane Class (None: no bike lane)."""
     return _LEVEL[lane_class]
+
+
+def safety_breakdown(route):
+    """The Route's Safety Breakdown: [(Protection Level, whole percent of its length)],
+    most protected first, summing to 100, without levels at 0%."""
+    lengths = dict.fromkeys(ProtectionLevel, 0.0)
+    for segment in route.segments:
+        lengths[protection_level(segment.lane_class)] += segment.length_ft
+    total = sum(lengths.values())
+    if total <= 0:
+        return []
+    # Largest remainder: round down, then give the leftover points to the largest
+    # fractions (ties to the more protected level), so the shares sum to 100.
+    exact = {level: 100 * length / total for level, length in lengths.items()}
+    percents = {level: int(share) for level, share in exact.items()}
+    leftover = 100 - sum(percents.values())
+    by_remainder = sorted(ProtectionLevel, key=lambda level: percents[level] - exact[level])
+    for level in by_remainder[:leftover]:
+        percents[level] += 1
+    return [(level, percents[level]) for level in ProtectionLevel if percents[level] > 0]

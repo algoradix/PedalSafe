@@ -53,6 +53,13 @@
         <br />
         <b>Travel Time: </b>
         <span style="margin-bottom: 10px">≈ {{ estimate.travel_time_min }} min</span>
+        <br />
+        <b>Safety Breakdown: </b>
+        <span class="safety-breakdown">
+          {%- for level, percent in safety_breakdown -%}
+          {{ level.label }} {{ percent }}%{% if not loop.last %} · {% endif %}
+          {%- endfor -%}
+        </span>
         {% endif %}
         {% if legend %}
         <ul class="legend">

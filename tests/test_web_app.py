@@ -212,3 +212,29 @@ def test_route_page_has_a_legend_of_every_protection_level_and_stairs(client):
         ("Protected", "green", False), ("Painted", "blue", False), ("Shared", "orange", False),
         ("No lane", "red", False), ("Stairs", "grey", True),
     ]
+
+
+def safety_breakdown(page):
+    match = re.search(r'class="safety-breakdown">([^<]*)<', page)
+    return match and " ".join(match.group(1).split())
+
+
+@pytest.mark.parametrize("stretches, breakdown", [
+    ([("1", 620), ("2", 250), ("3", 80), (None, 50)],
+     "Protected 62% · Painted 25% · Shared 8% · No lane 5%"),
+    # most protected first, whatever the riding order; levels at 0% are left out
+    ([(None, 300), ("1", 700)], "Protected 70% · No lane 30%"),
+    # stairs count as No lane; links as Protected
+    ([("1", 400), ("4", 100), ("7", 250), (None, 250)], "Protected 50% · No lane 50%"),
+    # whole percentages still sum to 100
+    ([("1", 1000), ("2", 1000), ("3", 1000)], "Protected 34% · Painted 33% · Shared 33%"),
+    ([("2", 5), ("1", 990), ("3", 5)], "Protected 99% · Painted 1%"),
+])
+def test_route_page_shows_the_safety_breakdown_by_share_of_length(serve, stretches, breakdown):
+    assert safety_breakdown(route_page(serve, *stretches)) == breakdown
+
+
+def test_safety_breakdown_matches_the_colours_drawn(serve):
+    page = route_page(serve, ("8", 600), ("5", 400))  # I->III and I->II transitions
+    assert drawn_lines(page) == [("orange", False, 2), ("blue", False, 2)]
+    assert safety_breakdown(page) == "Painted 40% · Shared 60%"

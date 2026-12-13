@@ -23,7 +23,7 @@ def create_app(network, geocoder):
             origin_address = request.form["origin"]
             destination_address = request.form["destination"]
             try:
-                route_map, estimate = generate_route(
+                route_map, estimate, breakdown = generate_route(
                     network, geocoder, origin_address, destination_address
                 )
             except AddressNotFound as error:
@@ -39,6 +39,7 @@ def create_app(network, geocoder):
                                    route_map=route_map,
                                    estimate=estimate,
                                    legend=legend(),
+                                   safety_breakdown=breakdown,
                                    origin_address=origin_address,
                                    destination_address=destination_address)
 
