@@ -1,4 +1,4 @@
-"""The shared Google Maps client, used for geocoding and travel-time estimates."""
+"""The shared Google Maps client, used for geocoding."""
 from functools import cache
 
 import googlemaps

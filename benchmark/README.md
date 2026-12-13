@@ -30,11 +30,11 @@ Options:
 ## Google calls are stubbed by default
 
 So that runs are offline, free, deterministic and measure only our own
-server-side work, `benchmark/server.py` patches `googlemaps.Client.geocode` and
-`googlemaps.Client.distance_matrix` before loading the app. Any code that uses
-the `googlemaps` client gets canned answers: the coordinates in
-`benchmark/places.py` for the fixed addresses, and a straight-line distance at
-15 km/h for travel time. A dummy key is set, so no real key is needed or used.
+server-side work, `benchmark/server.py` patches `googlemaps.Client.geocode`
+before loading the app. Any code that uses the `googlemaps` client gets canned
+answers: the coordinates in `benchmark/places.py` for the fixed addresses.
+Travel Time is computed locally, so it needs no stub. A dummy key is set, so no
+real key is needed or used.
 
 Pass `--real-google` to measure with real Google calls instead (costs API
 quota, adds network latency, and results vary between runs).
