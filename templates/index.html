@@ -4,6 +4,7 @@
   <head>
     <title>PedalSafe Route Planner</title>
     <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <script src="{{ url_for('static', filename='suggestions.js') }}"></script>
     <script src="{{ url_for('static', filename='origin_shortcuts.js') }}"></script>
     <link
       type="text/css"
@@ -31,7 +32,7 @@
       <button type="button" id="use-my-location" title="Use my location">
         <span aria-hidden="true">⌖</span><span class="visually-hidden">Use my location</span>
       </button>
-      <button type="button" id="swap"title="Swap Origin and Destination">
+      <button type="button" id="swap" title="Swap Origin and Destination">
         <span aria-hidden="true">⇅</span><span class="visually-hidden">Swap Origin and Destination</span>
       </button>
       <span class="origin-status" id="origin-status" role="status"></span>
