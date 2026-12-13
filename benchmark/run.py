@@ -32,10 +32,11 @@ def _free_port():
         return s.getsockname()[1]
 
 
-def _request(url, data=None, timeout=600):
-    body = urllib.parse.urlencode(data).encode() if data else None
+def _request(url, query=None, timeout=600):
+    if query:
+        url += "?" + urllib.parse.urlencode(query)
     start = time.perf_counter()
-    with urllib.request.urlopen(url, data=body, timeout=timeout) as response:
+    with urllib.request.urlopen(url, timeout=timeout) as response:
         payload = response.read()
         if response.status != 200:
             raise RuntimeError(f"{url} returned HTTP {response.status}")
