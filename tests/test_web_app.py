@@ -4,6 +4,7 @@ Geocoding is a fake (a dict lookup). Travel Time is computed locally, so no
 travel-time service is involved.
 """
 import html
+from html.parser import HTMLParser
 import json
 import re
 
@@ -54,7 +55,7 @@ def protected_detour_or_direct_no_lane(direct_ft, detour_ft):
 
 def distance_mi(page):
     """The Route distance shown to the rider."""
-    return float(re.search(r"Distance \(mi\): </b>\s*<span>\s*([\d.]+)", page).group(1))
+    return float(re.search(r"Distance \(mi\):(?:\s|<[^>]+>)*([\d.]+)", page).group(1))
 
 
 def plan(client, origin="Washington Square Park", destination="Union Square"):
@@ -211,7 +212,7 @@ def chain(*stretches):
 
 def drawn_lines(page):
     """The lines drawn on the page's map, as (colour, dashed, number of points)."""
-    script = html.unescape(html.unescape(page))  # the map sits in a srcdoc, escaped twice
+    script = html.unescape(page)  # the map sits in an escaped srcdoc
     lines = []
     for points, options in re.findall(r"L\.polyline\(\s*(\[\[.*?\]\]),\s*(\{.*?\})\s*\)", script, re.S):
         options = json.loads(options)
@@ -286,3 +287,24 @@ def test_safety_breakdown_matches_the_colours_drawn(serve):
     page = route_page(serve, ("8", 600), ("5", 400))  # I->III and I->II transitions
     assert drawn_lines(page) == [("orange", False, 2), ("blue", False, 2)]
     assert safety_breakdown(page) == "Painted 40% · Shared 60%"
+
+
+# --- Page layout ---
+
+class _DuplicateAttributes(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.found = []
+
+    def handle_starttag(self, tag, attrs):
+        names = [name for name, _ in attrs]
+        self.found += [(tag, name) for name in set(names) if names.count(name) > 1]
+
+
+@pytest.mark.parametrize("url", ["/", "/?origin=Washington+Square+Park&destination=Union+Square",
+                                 "/?origin=Washington+Square+Park"])
+def test_no_element_repeats_an_attribute(client, url):
+    """A repeated attribute is invalid HTML: browsers silently drop all but the first."""
+    parser = _DuplicateAttributes()
+    parser.feed(client.get(url).get_data(as_text=True))
+    assert parser.found == []

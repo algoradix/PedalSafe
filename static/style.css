@@ -1,14 +1,125 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
 
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
 
 body {
   font-family: "helvetica", sans-serif;
-  text-align: center;
+  color: #222;
+  background: #fff;
 }
 
-label {
-  display: inline-block;
-  width: 140px;
-  text-align: right;
+/* Full-height map with a side panel; the panel stacks above the map on phones. */
+.layout {
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.panel {
+  flex: 0 0 380px;
+  overflow-y: auto;
+  padding: 16px 20px;
+  border-right: 1px solid #ddd;
+  background: #fafafa;
+}
+
+.panel h1 {
+  margin: 0 0 16px;
+  font-size: 1.4rem;
+}
+
+.map {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.map iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+@media (max-width: 700px) {
+  .layout {
+    flex-direction: column;
+    height: auto;
+  }
+
+  .panel {
+    flex: none;
+    border-right: 0;
+    border-bottom: 1px solid #ddd;
+  }
+
+  .map {
+    flex: none;
+    height: 70vh;
+  }
+}
+
+/* Inputs */
+.field {
+  margin-bottom: 12px;
+}
+
+.field label {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: bold;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.field-row {
+  display: flex;
+  gap: 6px;
+}
+
+.field-row > .address-field,
+.field-row > input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.field-row input {
+  width: 100%;
+  padding: 8px;
+  font-size: 1rem;
+}
+
+.icon-button {
+  flex: none;
+  width: 38px;
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+
+.submit {
+  width: 100%;
+  padding: 10px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.error {
+  color: #b00020;
+}
+
+.field .error,
+.origin-status {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.9rem;
 }
 
 .visually-hidden {
@@ -20,9 +131,30 @@ label {
   white-space: nowrap;
 }
 
+/* Results */
+.results {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 8px;
+  margin: 16px 0;
+}
+
+.results dt {
+  font-weight: bold;
+}
+
+.results dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .legend {
   list-style: none;
   padding: 0;
+}
+
+.legend li {
+  margin-bottom: 4px;
 }
 
 .legend .swatch {
@@ -32,11 +164,10 @@ label {
   vertical-align: middle;
 }
 
-
-
+/* Address Suggestions */
 .address-field {
   position: relative;
-  display: inline-block;
+  display: block;
 }
 
 .address-suggestions {

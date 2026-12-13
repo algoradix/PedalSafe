@@ -27,7 +27,7 @@ def legend():
 
 def base_map():
     """HTML for a plain NYC base map (tiles only)."""
-    return _new_map()._repr_html_()
+    return _page(_new_map())
 
 
 def route_map(route):
@@ -44,7 +44,7 @@ def route_map(route):
     lngs = [lng for segment in route.segments for lng, _ in segment.geometry]
     lats = [lat for segment in route.segments for _, lat in segment.geometry]
     m.fit_bounds([[min(lats), min(lngs)], [max(lats), max(lngs)]])
-    return m._repr_html_()
+    return _page(m)
 
 
 def _runs(segments):
@@ -63,3 +63,11 @@ def _runs(segments):
 
 def _new_map():
     return folium.Map(location=NYC_CENTRE, zoom_start=NYC_ZOOM, tiles="OpenStreetMap")
+
+
+def _page(m):
+    """The map as a standalone HTML document that fills whatever frame shows it.
+
+    (Folium's notebook HTML would nest it in a fixed-ratio frame of its own.)
+    """
+    return m.get_root().render()

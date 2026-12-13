@@ -254,3 +254,94 @@ def test_use_my_location_when_permission_is_denied_hints_to_type_the_origin(page
         "Location access is off. Type your Origin instead.")
     expect(page.get_by_label("Origin")).to_have_value("")
     assert requests == []
+
+
+DESKTOP = {"width": 1280, "height": 800}
+PHONE = {"width": 375, "height": 667}
+ROUTE_PAGE = "/?origin=Washington+Square+Park&destination=Union+Square"
+
+
+def _box(locator):
+    box = locator.bounding_box()
+    assert box is not None, "element is not rendered"
+    return box
+
+
+def _within(inner, outer):
+    return (inner["x"] >= outer["x"] - 0.5 and inner["y"] >= outer["y"] - 0.5
+            and inner["x"] + inner["width"] <= outer["x"] + outer["width"] + 0.5
+            and inner["y"] + inner["height"] <= outer["y"] + outer["height"] + 0.5)
+
+
+def _panel_contents(page):
+    """Everything the side panel holds: inputs, ⌖ and ⇅, results, legend, Safety Breakdown."""
+    return [
+        page.get_by_label("Origin"),
+        page.get_by_label("Destination"),
+        page.get_by_role("button", name="Use my location"),
+        page.get_by_role("button", name="Swap Origin and Destination"),
+        page.get_by_role("button", name="Generate map"),
+        page.get_by_text("Distance (mi)"),
+        page.get_by_text("Travel Time"),
+        page.locator(".safety-breakdown"),
+        page.locator(".legend"),
+    ]
+
+
+def test_on_desktop_the_map_fills_the_viewport_height_beside_the_panel(page, live_server):
+    page.set_viewport_size(DESKTOP)
+    page.goto(live_server + ROUTE_PAGE)
+
+    panel = _box(page.get_by_role("complementary", name="Route planner"))
+    route_map = _box(page.get_by_title("Route map"))
+
+    assert route_map["y"] == 0 and route_map["height"] == DESKTOP["height"]
+    assert route_map["x"] >= panel["x"] + panel["width"], "the map sits beside the panel"
+    assert route_map["x"] + route_map["width"] == DESKTOP["width"]
+    for item in _panel_contents(page):
+        assert _within(_box(item), panel)
+
+
+@pytest.mark.parametrize("viewport", [DESKTOP, PHONE], ids=["desktop", "phone"])
+def test_the_map_fills_its_whole_frame(page, live_server, viewport):
+    page.set_viewport_size(viewport)
+    page.goto(live_server + ROUTE_PAGE)
+
+    frame = _box(page.get_by_title("Route map"))
+    leaflet = page.frame_locator("[title='Route map']").locator(".folium-map")
+    drawn = leaflet.bounding_box(timeout=5000)
+
+    assert drawn is not None
+    assert drawn == pytest.approx(frame, abs=1)  # to within a sub-pixel
+
+
+def test_on_a_phone_the_panel_stacks_above_the_map_without_horizontal_overflow(page, live_server):
+    page.set_viewport_size(PHONE)
+    page.goto(live_server + ROUTE_PAGE)
+
+    panel = _box(page.get_by_role("complementary", name="Route planner"))
+    route_map = _box(page.get_by_title("Route map"))
+
+    assert panel["x"] == 0 and panel["width"] == PHONE["width"]
+    assert route_map["x"] == 0 and route_map["width"] == PHONE["width"]
+    assert route_map["y"] >= panel["y"] + panel["height"], "the map sits below the panel"
+    assert route_map["height"] >= PHONE["height"] / 2, "the map stays usable"
+    for item in _panel_contents(page):
+        assert _within(_box(item), panel)
+    page_width = page.evaluate("document.documentElement.scrollWidth")
+    assert page_width <= PHONE["width"], "nothing overflows horizontally"
+
+
+def test_the_page_scripts_log_nothing_on_load(page, live_server):
+    """No leftover placeholder output. (Offline, the map's CDN assets fail to load;
+    that noise comes from the map frame, not from the page's own scripts.)"""
+    messages = []
+
+    def from_page_scripts(message):
+        if message.location["url"].startswith(live_server + "/static/"):
+            messages.append(message.text)
+
+    page.on("console", from_page_scripts)
+    page.goto(live_server, wait_until="load")
+
+    assert messages == []
