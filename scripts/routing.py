@@ -6,6 +6,7 @@
 import math
 import pickle
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 
 import momepy
@@ -19,6 +20,25 @@ NETWORK_PATH = ROOT / "road_data" / "street_network.pickle"  # written by the bu
 BUILD_COMMAND = "python -m scripts.build_network"
 
 FERRY = "14"  # rw_type of ferry routes, which are not ridden
+
+
+class LaneClass(Enum):
+    """A Segment's Lane Class, valued by its bike_lane code in the source data.
+
+    A Segment with no bike lane has no Lane Class (None).
+    """
+    CLASS_I = "1"
+    CLASS_II = "2"
+    CLASS_III = "3"
+    LINK = "4"
+    STAIRS = "7"
+    BEGINS_I_ENDS_II = "5"
+    BEGINS_II_ENDS_I = "9"
+    BEGINS_I_ENDS_III = "8"
+    BEGINS_III_ENDS_I = "10"
+    BEGINS_II_ENDS_III = "6"
+    BEGINS_III_ENDS_II = "11"
+
 
 # Route choice: each Segment costs the priority of its Lane Class (lower is
 # preferred), regardless of length. bike_lane codes in the source data:
@@ -40,6 +60,8 @@ NO_LANE_PRIORITY = 8
 # Edge attributes in the Street Network graph.
 PRIORITY = "bike_lane_weight"
 LENGTH_FT = "shape_leng_float"
+LANE_CLASS = "lane_class"
+COORDS = "coords"  # the Segment's points as (lng, lat), in stored (traffic) order
 
 
 @dataclass
@@ -62,10 +84,22 @@ def _planar(lnglats, lng_scale):
     return xy
 
 
+@dataclass(frozen=True)
+class RouteSegment:
+    """One Segment of a Route, as ridden."""
+    geometry: list  # points as (lng, lat), in riding order
+    length_ft: float
+    lane_class: "LaneClass | None"
+
+
 @dataclass
 class Route:
     nodes: list  # network points from Origin to Destination, as (lng, lat)
-    length_ft: float
+    segments: list  # RouteSegments in riding order
+
+    @property
+    def length_ft(self):
+        return sum(segment.length_ft for segment in self.segments)
 
 
 def build_network(segments):
@@ -79,12 +113,14 @@ def build_network(segments):
     segments["one_way"] = ~((segments["bike_trafd"] == "TW") | (segments["trafdir"] == "TW"))
     segments[PRIORITY] = segments["bike_lane"].map(LANE_CLASS_PRIORITY).fillna(NO_LANE_PRIORITY).astype(int)
     segments[LENGTH_FT] = segments["shape_leng"].astype(float)
+    segments[LANE_CLASS] = segments["bike_lane"].map(_lane_class)
     graph = momepy.gdf_to_nx(
-        segments[["geometry", "one_way", PRIORITY, LENGTH_FT]],
+        segments[["geometry", "one_way", PRIORITY, LENGTH_FT, LANE_CLASS]],
         approach="primal", directed=True, multigraph=True, oneway_column="one_way",
     )
     # Keep only what routing needs, so the saved network stays small in memory.
     for _, _, attributes in graph.edges(data=True):
+        attributes[COORDS] = tuple(attributes["geometry"].coords)
         for unused in ("geometry", "mm_len", "one_way"):
             attributes.pop(unused, None)
     points = list(graph.nodes)
@@ -92,6 +128,13 @@ def build_network(segments):
     lng_scale = math.cos(math.radians(reference_lat))
     return StreetNetwork(graph=graph, points=points, index=cKDTree(_planar(points, lng_scale)),
                          lng_scale=lng_scale)
+
+
+def _lane_class(bike_lane):
+    try:
+        return LaneClass(bike_lane)
+    except ValueError:
+        return None
 
 
 def save_network(network, path):
@@ -118,13 +161,17 @@ def plan_route(network, origin_lnglat, destination_lnglat):
         nodes = nx.shortest_path(network.graph, origin, destination, weight=PRIORITY)
     except nx.NetworkXNoPath:
         return None
-    return Route(nodes=nodes, length_ft=_length_ft(network.graph, nodes))
+    return Route(nodes=nodes, segments=_segments(network.graph, nodes))
 
 
-def _length_ft(graph, nodes):
+def _segments(graph, nodes):
     # Between consecutive nodes, the Segment ridden is the cheapest one, as in routing.
-    total = 0.0
+    ridden = []
     for u, v in zip(nodes, nodes[1:]):
-        ridden = min(graph[u][v].values(), key=lambda segment: segment[PRIORITY])
-        total += ridden[LENGTH_FT]
-    return total
+        segment = min(graph[u][v].values(), key=lambda attributes: attributes[PRIORITY])
+        coords = list(segment[COORDS])
+        if coords[0] != u:  # a two-way Segment ridden against its stored order
+            coords.reverse()
+        ridden.append(RouteSegment(geometry=coords, length_ft=segment[LENGTH_FT],
+                                   lane_class=segment[LANE_CLASS]))
+    return ridden
