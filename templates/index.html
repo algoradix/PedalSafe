@@ -67,15 +67,15 @@
 
         {% if estimate %}
         <dl class="results">
-          <dt>From:</dt>
+          <dt>Origin</dt>
           <dd>{{ origin_address }}</dd>
-          <dt>To:</dt>
+          <dt>Destination</dt>
           <dd>{{ destination_address }}</dd>
-          <dt>Distance (mi):</dt>
-          <dd>{{ estimate.distance_mi }}</dd>
-          <dt>Travel Time:</dt>
+          <dt>Distance</dt>
+          <dd>{{ estimate.distance_mi }} mi</dd>
+          <dt>Travel Time</dt>
           <dd>≈ {{ estimate.travel_time_min }} min</dd>
-          <dt>Safety Breakdown:</dt>
+          <dt>Safety Breakdown</dt>
           <dd class="safety-breakdown">
             {%- for level, percent in safety_breakdown -%}
             {{ level.label }} {{ percent }}%{% if not loop.last %} · {% endif %}

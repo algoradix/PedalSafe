@@ -53,7 +53,7 @@ def test_a_typed_address_is_planned_into_a_route(page, live_server):
     page.get_by_role("button", name="Generate map").click()
 
     expect(page).to_have_url(live_server + "/?origin=Washington+Square+Park&destination=Union+Square")
-    expect(page.locator("body")).to_contain_text("Distance (mi): 0.57")
+    expect(page.locator(".results")).to_contain_text("Distance 0.57 mi")
     expect(page.locator("body")).to_contain_text("≈ 3 min")
 
 
@@ -167,7 +167,7 @@ def test_typing_and_planning_still_work_when_geosearch_fails(page, live_server, 
     expect(page.locator(".error")).to_have_count(0)
     page.get_by_role("button", name="Generate map").click()
 
-    expect(page.locator("body")).to_contain_text("Distance (mi): 0.57")
+    expect(page.locator(".results")).to_contain_text("Distance 0.57 mi")
     expect(page.locator(".error")).to_have_count(0)
 
 
@@ -315,7 +315,7 @@ def _panel_contents(page):
         page.get_by_role("button", name="Use my location"),
         page.get_by_role("button", name="Swap Origin and Destination"),
         page.get_by_role("button", name="Generate map"),
-        page.get_by_text("Distance (mi)"),
+        page.get_by_text("Distance", exact=True),
         page.get_by_text("Travel Time"),
         page.locator(".safety-breakdown"),
         page.locator(".legend"),
