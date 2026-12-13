@@ -2,6 +2,9 @@
 
 `create_app(network, geocoder)` serves Routes on an already-loaded Street
 Network; `geocoder` turns a typed address into (lng, lat).
+
+A Route lives at a shareable `/?origin=…&destination=…` URL holding only the
+two addresses; `/` alone is the empty base map.
 """
 from pathlib import Path
 
@@ -17,35 +20,37 @@ ROOT = Path(__file__).resolve().parent.parent  # holds templates/ and static/
 def create_app(network, geocoder):
     app = Flask("main", root_path=str(ROOT))
 
-    @app.route("/", methods=("GET", "POST"))
+    @app.get("/")
     def root():
-        if request.method == "POST":
-            origin_address = request.form["origin"]
-            destination_address = request.form["destination"]
-            try:
-                route_map, estimate = generate_route(
-                    network, geocoder, origin_address, destination_address
-                )
-            except AddressNotFound as error:
-                return _error_page(f"We couldn't find \"{error.address}\". "
-                                   "Try a fuller address, e.g. with the borough or zip code.")
-            except GeocoderUnavailable:
-                return _error_page("We couldn't look up those addresses right now. "
-                                   "Please try again in a moment.")
-            except NoRoute:
-                return _error_page("No bike Route found between those addresses. "
-                                   "Try a nearby starting point or destination.")
-            return render_template("index.html",
-                                   route_map=route_map,
-                                   estimate=estimate,
-                                   origin_address=origin_address,
-                                   destination_address=destination_address)
+        origin_address = request.args.get("origin", "").strip()
+        destination_address = request.args.get("destination", "").strip()
 
-        return render_template("index.html", route_map=base_map())
+        def page(**context):
+            """The page, with the form kept filled in with the rider's addresses."""
+            context.setdefault("route_map", base_map())
+            return render_template("index.html",
+                                   origin_address=origin_address,
+                                   destination_address=destination_address,
+                                   **context)
+
+        if not origin_address and not destination_address:
+            return page()
+        if not origin_address or not destination_address:
+            return page(missing="origin" if not origin_address else "destination")
+
+        try:
+            route_map, estimate = generate_route(
+                network, geocoder, origin_address, destination_address
+            )
+        except AddressNotFound as error:
+            return page(error=f"We couldn't find \"{error.address}\". "
+                              "Try a fuller address, e.g. with the borough or zip code.")
+        except GeocoderUnavailable:
+            return page(error="We couldn't look up those addresses right now. "
+                              "Please try again in a moment.")
+        except NoRoute:
+            return page(error="No bike Route found between those addresses. "
+                              "Try a nearby starting point or destination.")
+        return page(route_map=route_map, estimate=estimate)
 
     return app
-
-
-def _error_page(message):
-    """The home page with a friendly message for the rider."""
-    return render_template("index.html", route_map=base_map(), error=message)
