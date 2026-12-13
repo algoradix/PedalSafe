@@ -6,6 +6,7 @@
 // - swap exchanges Origin and Destination without submitting.
 
 const GEOSEARCH_REVERSE = 'https://geosearch.planninglabs.nyc/v2/reverse';
+const COULDNT_FIND_LOCATION = "Couldn't find your location. Type your Origin instead.";
 
 // The label of the NYC address nearest to (latitude, longitude), or null
 // outside NYC. There GeoSearch answers with nothing or with a coarse,
@@ -18,6 +19,7 @@ async function nearestAddress(latitude, longitude) {
     layers: 'venue',
   });
   const response = await fetch(GEOSEARCH_REVERSE + '?' + params);
+  if (!response.ok) throw new Error('GeoSearch ' + response.status);
   const result = await response.json();
   const address = result.features.find(function (feature) {
     return feature.properties.source === 'nycpad';
@@ -32,8 +34,18 @@ window.addEventListener('DOMContentLoaded', function () {
 
   document.getElementById('use-my-location').addEventListener('click', function () {
     status.textContent = '';
+    if (!navigator.geolocation) {
+      status.textContent = COULDNT_FIND_LOCATION;
+      return;
+    }
     navigator.geolocation.getCurrentPosition(async function (position) {
-      const address = await nearestAddress(position.coords.latitude, position.coords.longitude);
+      let address;
+      try {
+        address = await nearestAddress(position.coords.latitude, position.coords.longitude);
+      } catch (error) {
+        status.textContent = COULDNT_FIND_LOCATION;
+        return;
+      }
       if (address === null) {
         status.textContent = "You're outside New York City";
         return;
