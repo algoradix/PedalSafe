@@ -5,10 +5,9 @@ __pycache__/
 *.pyc
 .pytest_cache/
 
-# Secrets (copy .env.example to .env)
+# Local environment files (the app needs no secrets)
 .env
 .env.*
-!.env.example
 
 # Virtualenvs
 venv/

@@ -1,13 +1,14 @@
-"""The production web app: the built Street Network, geocoded with Google.
+"""The production web app: the built Street Network, geocoded with NYC GeoSearch.
 
 Serve with e.g. `gunicorn main:app`, after `python -m scripts.build_network`.
+No API key is needed.
 """
 from scripts import routing
-from scripts.geocoding import google_geocode
+from scripts.geocoding import geosearch_geocode
 from scripts.web import create_app
 
 # Loaded once at startup; fails fast if the build command hasn't been run.
-app = create_app(routing.load_network(routing.NETWORK_PATH), google_geocode)
+app = create_app(routing.load_network(routing.NETWORK_PATH), geosearch_geocode)
 
 
 if __name__ == "__main__":

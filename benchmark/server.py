@@ -1,11 +1,10 @@
 """Start the real web app for benchmarking.
 
-Usage: python -m benchmark.server [--app main:app] [--port 8090] [--real-google]
+Usage: python -m benchmark.server [--app benchmark.fake_geocoder:app()] [--port 8090]
 
-The app is served unmodified, with two additions:
-- Google calls are stubbed on ``googlemaps.Client`` (see fake_google.py),
-  unless --real-google is given, which uses GOOGLE_MAPS_API_KEY as usual.
-- GET MEMORY_PATH reports this process's peak resident memory.
+By default the real app is served with a fake geocoder (see fake_geocoder.py),
+so no GeoSearch calls are made; pass ``--app main:app`` to use real GeoSearch.
+GET MEMORY_PATH additionally reports this process's peak resident memory.
 """
 
 import argparse
@@ -13,13 +12,12 @@ import errno
 import importlib
 import io
 import json
-import os
 import resource
 import sys
 import time
 
 MEMORY_PATH = "/__benchmark__/memory"
-FAKE_GOOGLE_KEY = "AIza" + "BenchmarkStubKeyNotARealKey00000000"  # passes googlemaps' format check
+DEFAULT_APP = "benchmark.fake_geocoder:app()"  # the real app, with a fake geocoder
 
 
 def ru_maxrss_bytes(ru_maxrss, platform=sys.platform):
@@ -90,23 +88,14 @@ def load_app(target):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--app", default="main:app", help="WSGI app as module:attr or module:factory()")
+    parser.add_argument("--app", default=DEFAULT_APP, help="WSGI app as module:attr or module:factory()")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8090)
-    parser.add_argument("--real-google", action="store_true", help="call Google with GOOGLE_MAPS_API_KEY instead of the stub")
     args = parser.parse_args(argv)
 
     from werkzeug.serving import make_server
 
-    if args.real_google:
-        app = load_app(args.app)
-    else:
-        from benchmark.fake_google import stubbed_google
-
-        os.environ["GOOGLE_MAPS_API_KEY"] = FAKE_GOOGLE_KEY  # never the real key when stubbed
-        stub = stubbed_google()
-        stub.__enter__()  # for the life of the server
-        app = load_app(args.app)
+    app = load_app(args.app)
 
     server = make_server(
         args.host, args.port, with_memory_report(app), threaded=False,
