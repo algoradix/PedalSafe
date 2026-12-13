@@ -6,35 +6,19 @@ travel-time service is involved.
 import re
 
 import geopandas
-import googlemaps
 import pytest
 from shapely.geometry import LineString
 
-from benchmark.fake_google import stubbed_google
 from scripts import routing
-from scripts.geocoding import AddressNotFound, GeocoderUnavailable
 from scripts.web import create_app
 
-from tests.conftest import MIDWAY, UNION_SQ, WASHINGTON_SQ
-
-FAKE_KEY = "AIza" + "x" * 35
-ADDRESSES = {"Washington Square Park": WASHINGTON_SQ, "Union Square": UNION_SQ}
-
-
-def fake_geocoder(address):
-    if address == "Google is down":
-        raise GeocoderUnavailable("Google Maps timed out")
-    if address not in ADDRESSES:
-        raise AddressNotFound(address)
-    return ADDRESSES[address]
+from tests.conftest import MIDWAY, UNION_SQ, WASHINGTON_SQ, fake_geocoder
 
 
 @pytest.fixture
-def serve(monkeypatch):
+def serve():
     """Test client for the app on a given Street Network."""
-    monkeypatch.setenv("GOOGLE_MAPS_API_KEY", FAKE_KEY)
-    with stubbed_google():
-        yield lambda network: create_app(network, fake_geocoder).test_client()
+    return lambda network: create_app(network, fake_geocoder).test_client()
 
 
 @pytest.fixture
@@ -104,15 +88,6 @@ def test_travel_time_grows_with_route_length_at_riding_speed(serve, length_ft, t
     assert travel_time in page
 
 
-def test_travel_time_is_shown_even_when_google_is_unreachable(client, monkeypatch):
-    def unreachable(*args, **kwargs):
-        raise googlemaps.exceptions.Timeout()
-    monkeypatch.setattr(googlemaps.Client, "distance_matrix", unreachable)
-    page = plan(client).get_data(as_text=True)
-    assert "≈ 3 min" in page
-    assert "unavailable" not in page
-
-
 def test_unknown_address_shows_a_friendly_message(client):
     response = plan(client, destination="Nowhere Lane 999")
     assert response.status_code == 200
@@ -122,7 +97,7 @@ def test_unknown_address_shows_a_friendly_message(client):
 
 
 def test_unavailable_geocoder_shows_a_friendly_message(client):
-    response = plan(client, destination="Google is down")
+    response = plan(client, destination="GeoSearch is down")
     assert response.status_code == 200
     page = response.get_data(as_text=True)
     assert "couldn&#39;t look up" in page

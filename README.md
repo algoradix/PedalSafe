@@ -15,7 +15,7 @@ PedalSafe Route Planner is a web app designed to calculate and visualize the _sa
 - 🕸️ **NetworkX:** For graph generation and route calculations.
 - ⚙️ **Momepy:** For converting GeoDataFrames to NetworkX graphs.
 - 🗺️ **Folium:** For map visualization.
-- 🧭 **Google Maps API:** For geocoding addresses.
+- 🧭 **NYC GeoSearch:** For looking up typed addresses (free, no API key).
 
 ## Setup
 Requires Python 3.12 or newer.
@@ -26,16 +26,12 @@ git clone https://github.com/aless-x-code/PedalSafe.git
 cd PedalSafe
 python -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\activate
-pip install -r requirements-dev.txt   # app + pytest; use requirements.txt for the app only
+pip install -r requirements-dev.txt   # app + pytest + Playwright; use requirements.txt for the app only
 ```
 
-2. Add your Google Maps API key. It is read from the `GOOGLE_MAPS_API_KEY` environment variable; either export it, or copy the example file and fill it in (`.env` is git-ignored):
-```
-cp .env.example .env
-```
-Only the Google **Geocoding API** (typed address → coordinates) is used. Enable just that on the key.
+No API key is needed: typed addresses are looked up with NYC Planning Labs' [GeoSearch](https://geosearch.planninglabs.nyc/) (see [ADR 0001](docs/adr/0001-nyc-geosearch-instead-of-google.md)), which is free and covers New York City only.
 
-3. Build the Street Network (once, and again whenever the street data changes):
+2. Build the Street Network (once, and again whenever the street data changes):
 ```
 python -m scripts.build_network
 ```
@@ -53,13 +49,19 @@ Then open http://127.0.0.1:8080, enter an origin and destination, and the Route 
 ```
 pytest
 ```
-Runs offline; no API key or built network needed.
+Runs offline; no API key or built network needed. Tests never call GeoSearch: the geocoder's HTTP is stubbed and the app uses a fake geocoder.
+
+The browser tests (marked `browser`, in `tests/test_browser.py`) drive the real page in headless Chromium with [pytest-playwright](https://playwright.dev/python/), installed by `requirements-dev.txt`. Install the browser once:
+```
+python -m playwright install chromium
+```
+Each browser test serves the app on a local port (fixture Street Network, fake geocoder), and the browser may reach only that server. Run just them with `pytest -m browser` (add `--headed --slowmo 300` to watch), or skip them with `pytest -m "not browser"`.
 
 ## Benchmark
 ```
 python -m benchmark.run
 ```
-Measures startup, Route latency, page size and server memory against the real app, with Google calls stubbed (offline, no key). Details in `benchmark/README.md`.
+Measures startup, Route latency, page size and server memory against the real app, with a fake geocoder (offline, no GeoSearch calls). Details in `benchmark/README.md`.
 
 Results on an Apple Silicon Mac (8 Routes, see `docs/benchmark.md`):
 
@@ -78,15 +80,13 @@ scripts/
   web.py                 Flask app factory: create_app(network, geocoder)
   routing.py             build_network / plan_route / save_network / load_network
   build_network.py       Build command: street data -> road_data/street_network.pickle
-  geocoding.py           Typed address -> (lng, lat) via Google; AddressNotFound
+  geocoding.py           Typed address -> (lng, lat) via NYC GeoSearch; AddressNotFound, GeocoderUnavailable
   route_planner.py       generate_route: plan the Route, draw it, estimate distance and time
   maps.py                Base map and Route map (folium)
-  google_client.py       Shared Google Maps client (geocoding)
-  config.py              Reads GOOGLE_MAPS_API_KEY from the environment / .env
 benchmark/               Latency and memory benchmark (python -m benchmark.run)
 tests/                   pytest suite
 templates/, static/      Page template, JS and CSS
 road_data/               NYC street data (source) and the built Street Network
-docs/                    benchmark.md (results), ROADMAP.md
+docs/                    benchmark.md (results), ROADMAP.md, adr/ (decisions)
 GLOSSARY.md              Domain vocabulary (Segment, Lane Class, Route, Safety Cost, ...)
 ```

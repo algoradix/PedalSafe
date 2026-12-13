@@ -1,7 +1,8 @@
 # Benchmark results
 
 How to run: see [`benchmark/README.md`](../benchmark/README.md). All runs below
-use stubbed Google calls, so they measure only our own server-side work.
+use a stubbed geocoder (Google at the time; a fake geocoder since GeoSearch
+replaced it, #15), so they measure only our own server-side work.
 
 Command:
 
