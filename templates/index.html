@@ -13,15 +13,20 @@
   <body>
     <h1>PedalSafe Route Planner</h1>
 
-    <form method="post">
+    <form method="get">
       <label for="origin">ORIGIN:</label>
       <input
         style="width: 350px"
         style="margin-bottom: 10px"
         name="origin"
         id="origin"
+        value="{{ origin_address }}"
         required
+        {% if missing == "origin" %}aria-invalid="true" aria-describedby="origin-missing"{% endif %}
       />
+      {% if missing == "origin" %}
+      <span class="error" id="origin-missing">Please enter an Origin.</span>
+      {% endif %}
       <br />
       <label for="destination">DESTINATION:</label>
       <input
@@ -29,8 +34,13 @@
         style="margin-bottom: 10px"
         name="destination"
         id="destination"
+        value="{{ destination_address }}"
         required
+        {% if missing == "destination" %}aria-invalid="true" aria-describedby="destination-missing"{% endif %}
       />
+      {% if missing == "destination" %}
+      <span class="error" id="destination-missing">Please enter a Destination.</span>
+      {% endif %}
       <br />
       <input style="margin-bottom: 10px" type="submit" value="Generate map" />
     </form>

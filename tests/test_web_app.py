@@ -3,6 +3,8 @@
 Geocoding is a fake (a dict lookup). Travel Time is computed locally, so no
 travel-time service is involved.
 """
+import re
+
 import geopandas
 import googlemaps
 import pytest
@@ -51,7 +53,7 @@ def one_way_towards_washington_sq():
 
 
 def plan(client, origin="Washington Square Park", destination="Union Square"):
-    return client.post("/", data={"origin": origin, "destination": destination})
+    return client.get("/", query_string={"origin": origin, "destination": destination})
 
 
 def test_route_page_shows_a_map_with_distance_and_travel_time(client):
@@ -116,10 +118,52 @@ def test_no_route_shows_a_friendly_message(serve):
     assert "Distance (mi)" not in page
 
 
+def test_a_route_lives_at_a_shareable_url_of_the_two_addresses(client):
+    response = client.get("/?origin=Washington+Square+Park&destination=Union+Square")
+    assert response.status_code == 200
+    page = response.get_data(as_text=True)
+    assert "Distance (mi)" in page and "0.57" in page
+    # The form is filled with the Route's addresses, so re-submitting keeps the URL.
+    assert 'value="Washington Square Park"' in page and 'value="Union Square"' in page
+
+
+def test_the_form_submits_only_the_two_addresses_by_get(client):
+    page = client.get("/").get_data(as_text=True)
+    form = page[page.index("<form"):page.index("</form>")]
+    assert 'method="get"' in form
+    assert sorted(re.findall(r'\bname="([^"]+)"', form)) == ["destination", "origin"]
+
+
+@pytest.mark.parametrize("query, missing, kept, message", [
+    ({"origin": "Washington Square Park"}, "destination", "Washington Square Park",
+     "Please enter a Destination"),
+    ({"destination": "Union Square"}, "origin", "Union Square", "Please enter an Origin"),
+    ({"origin": "Washington Square Park", "destination": "  "}, "destination",
+     "Washington Square Park", "Please enter a Destination"),
+], ids=["no-destination", "no-origin", "blank-destination"])
+def test_a_url_with_one_address_reshows_the_form_with_the_missing_field_flagged(
+        client, query, missing, kept, message):
+    response = client.get("/", query_string=query)
+    assert response.status_code == 200
+    page = response.get_data(as_text=True)
+    assert "Distance (mi)" not in page
+    assert f'value="{kept}"' in page
+    assert message in page
+    flagged = re.findall(r'<input\b[^>]*\baria-invalid="true"[^>]*>', page)
+    assert len(flagged) == 1 and f'id="{missing}"' in flagged[0]
+
+
+def test_planning_a_route_by_post_is_not_accepted(client):
+    response = client.post("/", data={"origin": "Washington Square Park", "destination": "Union Square"})
+    assert response.status_code == 405
+
+
 def test_home_page_shows_a_base_map_without_street_data(client, monkeypatch):
     monkeypatch.setattr(geopandas, "read_file", no_file_access)
     response = client.get("/")
     assert response.status_code == 200
+    assert b"Distance (mi)" not in response.data
+    assert b"aria-invalid" not in response.data  # a fresh visit flags nothing
     assert b"leaflet" in response.data.lower()
     assert len(response.data) < 100_000
 
