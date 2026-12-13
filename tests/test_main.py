@@ -35,4 +35,4 @@ def test_the_app_starts_and_plans_a_route_with_no_api_key(monkeypatch, network_f
 
     page = response.get_data(as_text=True)
     assert response.status_code == 200
-    assert "Distance (mi)" in page and "0.57" in page
+    assert "<dd>0.57 mi</dd>" in page

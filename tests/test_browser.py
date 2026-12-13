@@ -53,7 +53,7 @@ def test_a_typed_address_is_planned_into_a_route(page, live_server):
     page.get_by_role("button", name="Generate map").click()
 
     expect(page).to_have_url(live_server + "/?origin=Washington+Square+Park&destination=Union+Square")
-    expect(page.locator("body")).to_contain_text("Distance (mi): 0.57")
+    expect(page.locator(".results")).to_contain_text("Distance 0.57 mi")
     expect(page.locator("body")).to_contain_text("≈ 3 min")
 
 
@@ -167,7 +167,7 @@ def test_typing_and_planning_still_work_when_geosearch_fails(page, live_server, 
     expect(page.locator(".error")).to_have_count(0)
     page.get_by_role("button", name="Generate map").click()
 
-    expect(page.locator("body")).to_contain_text("Distance (mi): 0.57")
+    expect(page.locator(".results")).to_contain_text("Distance 0.57 mi")
     expect(page.locator(".error")).to_have_count(0)
 
 
@@ -256,7 +256,41 @@ def test_use_my_location_when_permission_is_denied_hints_to_type_the_origin(page
     assert requests == []
 
 
-DESKTOP = {"width": 1280, "height": 800}
+COULDNT_FIND_LOCATION = "Couldn't find your location. Type your Origin instead."
+
+
+@pytest.mark.parametrize("failure", ["server error", "unreachable", "not JSON"])
+def test_use_my_location_when_geosearch_fails_hints_to_type_the_origin(
+        page, context, live_server, failure):
+    def fail(route):
+        if failure == "server error":
+            route.fulfill(status=500, body="Internal Server Error")
+        elif failure == "unreachable":
+            route.abort()
+        else:
+            route.fulfill(status=200, content_type="text/html",
+                          headers={"Access-Control-Allow-Origin": "*"}, body="<html>busy</html>")
+
+    _rider_at(context, 40.7308, -73.9973)
+    page.route(GEOSEARCH_REVERSE, fail)
+    page.goto(live_server)
+    page.get_by_role("button", name="Use my location").click()
+
+    expect(page.get_by_role("status")).to_have_text(COULDNT_FIND_LOCATION)
+    expect(page.get_by_label("Origin")).to_have_value("")
+
+
+def test_use_my_location_without_browser_geolocation_hints_to_type_the_origin(page, live_server):
+    # As on a page served over plain HTTP from another host: no navigator.geolocation.
+    page.add_init_script("delete Navigator.prototype.geolocation;")
+    page.goto(live_server)
+    page.get_by_role("button", name="Use my location").click()
+
+    expect(page.get_by_role("status")).to_have_text(COULDNT_FIND_LOCATION)
+    expect(page.get_by_label("Origin")).to_have_value("")
+
+
+DESKTOP ={"width": 1280, "height": 800}
 PHONE = {"width": 375, "height": 667}
 ROUTE_PAGE = "/?origin=Washington+Square+Park&destination=Union+Square"
 
@@ -281,7 +315,7 @@ def _panel_contents(page):
         page.get_by_role("button", name="Use my location"),
         page.get_by_role("button", name="Swap Origin and Destination"),
         page.get_by_role("button", name="Generate map"),
-        page.get_by_text("Distance (mi)"),
+        page.get_by_text("Distance", exact=True),
         page.get_by_text("Travel Time"),
         page.locator(".safety-breakdown"),
         page.locator(".legend"),

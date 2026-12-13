@@ -39,25 +39,44 @@ class LaneClass(Enum):
     BEGINS_II_ENDS_III = "6"
     BEGINS_III_ENDS_II = "11"
 
+    @property
+    def parts(self):
+        """The Lane Classes this one is made of: the two a Segment changes
+        between partway, or else just itself."""
+        return _CHANGES.get(self, (self,))
+
+
+_CHANGES = {
+    LaneClass.BEGINS_I_ENDS_II: (LaneClass.CLASS_I, LaneClass.CLASS_II),
+    LaneClass.BEGINS_II_ENDS_I: (LaneClass.CLASS_II, LaneClass.CLASS_I),
+    LaneClass.BEGINS_I_ENDS_III: (LaneClass.CLASS_I, LaneClass.CLASS_III),
+    LaneClass.BEGINS_III_ENDS_I: (LaneClass.CLASS_III, LaneClass.CLASS_I),
+    LaneClass.BEGINS_II_ENDS_III: (LaneClass.CLASS_II, LaneClass.CLASS_III),
+    LaneClass.BEGINS_III_ENDS_II: (LaneClass.CLASS_III, LaneClass.CLASS_II),
+}
+
 
 # Route choice: each Segment costs its Safety Cost, i.e. its length times the
 # Safety Penalty of its Lane Class (lower is preferred). This is the one table
 # to tune the trade-off between protection and distance. A Segment that
 # changes Lane Class partway takes the average of its two classes.
-CLASS_I, CLASS_II, CLASS_III, NO_LANE = 1.0, 1.5, 2.0, 3.0
+PENALTY_CLASS_I = 1.0
+PENALTY_CLASS_II = 1.5
+PENALTY_CLASS_III = 2.0
+PENALTY_NO_LANE = 3.0
+PENALTY_LINK = 1.0
+PENALTY_STAIRS = 4.0
+_PENALTY = {
+    LaneClass.CLASS_I: PENALTY_CLASS_I,
+    LaneClass.CLASS_II: PENALTY_CLASS_II,
+    LaneClass.CLASS_III: PENALTY_CLASS_III,
+    LaneClass.LINK: PENALTY_LINK,
+    LaneClass.STAIRS: PENALTY_STAIRS,
+}
 SAFETY_PENALTY = {
-    LaneClass.CLASS_I: CLASS_I,
-    LaneClass.CLASS_II: CLASS_II,
-    LaneClass.CLASS_III: CLASS_III,
-    None: NO_LANE,
-    LaneClass.LINK: 1.0,
-    LaneClass.STAIRS: 4.0,
-    LaneClass.BEGINS_I_ENDS_II: (CLASS_I + CLASS_II) / 2,
-    LaneClass.BEGINS_II_ENDS_I: (CLASS_II + CLASS_I) / 2,
-    LaneClass.BEGINS_I_ENDS_III: (CLASS_I + CLASS_III) / 2,
-    LaneClass.BEGINS_III_ENDS_I: (CLASS_III + CLASS_I) / 2,
-    LaneClass.BEGINS_II_ENDS_III: (CLASS_II + CLASS_III) / 2,
-    LaneClass.BEGINS_III_ENDS_II: (CLASS_III + CLASS_II) / 2,
+    None: PENALTY_NO_LANE,
+    **{lane_class: sum(_PENALTY[part] for part in lane_class.parts) / len(lane_class.parts)
+       for lane_class in LaneClass},
 }
 
 # Edge attributes in the Street Network graph.

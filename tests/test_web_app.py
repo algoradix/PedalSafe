@@ -53,9 +53,19 @@ def protected_detour_or_direct_no_lane(direct_ft, detour_ft):
     ], geometry="geometry"))
 
 
+def results(page):
+    """The Route's results as shown to the rider: [(term, value)], in page order."""
+    block = re.search(r'<dl class="results">(.*?)</dl>', page, re.DOTALL)
+    if not block:
+        return []
+    pairs = re.findall(r"<dt>(.*?)</dt>\s*<dd[^>]*>(.*?)</dd>", block.group(1), re.DOTALL)
+    return [(html.unescape(term).strip(), " ".join(html.unescape(value).split()))
+            for term, value in pairs]
+
+
 def distance_mi(page):
     """The Route distance shown to the rider."""
-    return float(re.search(r"Distance \(mi\):(?:\s|<[^>]+>)*([\d.]+)", page).group(1))
+    return float(re.fullmatch(r"([\d.]+) mi", dict(results(page))["Distance"]).group(1))
 
 
 def plan(client, origin="Washington Square Park", destination="Union Square"):
@@ -67,7 +77,7 @@ def test_route_page_shows_a_map_with_distance_and_travel_time(client):
     assert response.status_code == 200
     page = response.get_data(as_text=True)
     assert "leaflet" in page.lower()
-    assert "Distance (mi)" in page and "0.57" in page  # 3000 ft of Segments
+    assert distance_mi(page) == 0.57  # 3000 ft of Segments
     # 3000 ft = 0.568 mi; at 10 mph that is 3.4 min, shown as about 3 minutes.
     assert "Travel Time" in page and "≈ 3 min" in page
 
@@ -91,12 +101,23 @@ def test_travel_time_grows_with_route_length_at_riding_speed(serve, length_ft, t
     assert travel_time in page
 
 
+def test_results_read_origin_destination_distance_travel_time_and_safety_breakdown(client):
+    page = plan(client).get_data(as_text=True)
+    assert results(page) == [
+        ("Origin", "Washington Square Park"),
+        ("Destination", "Union Square"),
+        ("Distance", "0.57 mi"),
+        ("Travel Time", "≈ 3 min"),
+        ("Safety Breakdown", "Painted 100%"),
+    ]
+
+
 def test_unknown_address_shows_a_friendly_message(client):
     response = plan(client, destination="Nowhere Lane 999")
     assert response.status_code == 200
     page = response.get_data(as_text=True)
     assert "couldn&#39;t find" in page and "Nowhere Lane 999" in page
-    assert "Distance (mi)" not in page
+    assert results(page) == []
 
 
 def test_unavailable_geocoder_shows_a_friendly_message(client):
@@ -104,7 +125,7 @@ def test_unavailable_geocoder_shows_a_friendly_message(client):
     assert response.status_code == 200
     page = response.get_data(as_text=True)
     assert "couldn&#39;t look up" in page
-    assert "Distance (mi)" not in page
+    assert results(page) == []
 
 
 def test_no_route_shows_a_friendly_message(serve):
@@ -112,14 +133,14 @@ def test_no_route_shows_a_friendly_message(serve):
     assert response.status_code == 200
     page = response.get_data(as_text=True)
     assert "No bike Route found" in page
-    assert "Distance (mi)" not in page
+    assert results(page) == []
 
 
 def test_a_route_lives_at_a_shareable_url_of_the_two_addresses(client):
     response = client.get("/?origin=Washington+Square+Park&destination=Union+Square")
     assert response.status_code == 200
     page = response.get_data(as_text=True)
-    assert "Distance (mi)" in page and "0.57" in page
+    assert distance_mi(page) == 0.57
     # The form is filled with the Route's addresses, so re-submitting keeps the URL.
     assert 'value="Washington Square Park"' in page and 'value="Union Square"' in page
 
@@ -143,7 +164,7 @@ def test_a_url_with_one_address_reshows_the_form_with_the_missing_field_flagged(
     response = client.get("/", query_string=query)
     assert response.status_code == 200
     page = response.get_data(as_text=True)
-    assert "Distance (mi)" not in page
+    assert results(page) == []
     assert f'value="{kept}"' in page
     assert message in page
     flagged = re.findall(r'<input\b[^>]*\baria-invalid="true"[^>]*>', page)
@@ -159,7 +180,7 @@ def test_home_page_shows_a_base_map_without_street_data(client, monkeypatch):
     monkeypatch.setattr(geopandas, "read_file", no_file_access)
     response = client.get("/")
     assert response.status_code == 200
-    assert b"Distance (mi)" not in response.data
+    assert results(response.get_data(as_text=True)) == []
     assert b"aria-invalid" not in response.data  # a fresh visit flags nothing
     assert b"leaflet" in response.data.lower()
     assert len(response.data) < 100_000
@@ -231,7 +252,7 @@ def test_consecutive_segments_at_the_same_protection_level_are_one_line(serve):
 
 @pytest.mark.parametrize("bike_lane, colour", [
     ("1", "green"), ("2", "blue"), ("3", "orange"), (None, "red"),
-    ("4", "green"),                   # links are Protected
+    ("4", "green"),                   # Links are Protected
     ("5", "blue"), ("9", "blue"),     # I <-> II: Painted
     ("8", "orange"), ("10", "orange"),  # I <-> III: Shared
     ("6", "orange"), ("11", "orange"),  # II <-> III: Shared
@@ -240,7 +261,7 @@ def test_each_segment_is_coloured_by_its_lesser_protection(serve, bike_lane, col
     assert drawn_lines(route_page(serve, (bike_lane, 1000))) == [(colour, False, 2)]
 
 
-def test_a_link_joins_the_protected_lines_around_it(serve):
+def test_a_Link_joins_the_protected_lines_around_it(serve):
     page = route_page(serve, ("1", 1000), ("4", 100), ("1", 1000))
     assert drawn_lines(page) == [("green", False, 4)]
 
@@ -273,7 +294,7 @@ def safety_breakdown(page):
      "Protected 62% · Painted 25% · Shared 8% · No lane 5%"),
     # most protected first, whatever the riding order; levels at 0% are left out
     ([(None, 300), ("1", 700)], "Protected 70% · No lane 30%"),
-    # stairs count as No lane; links as Protected
+    # Stairs count as No lane; Links as Protected
     ([("1", 400), ("4", 100), ("7", 250), (None, 250)], "Protected 50% · No lane 50%"),
     # whole percentages still sum to 100
     ([("1", 1000), ("2", 1000), ("3", 1000)], "Protected 34% · Painted 33% · Shared 33%"),
