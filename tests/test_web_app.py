@@ -1,7 +1,7 @@
 """The web app, built by the app factory around a small fixture Street Network.
 
-Geocoding is a fake (a dict lookup); the Google travel-time call is stubbed on
-googlemaps.Client as in the benchmark.
+Geocoding is a fake (a dict lookup). Travel Time is computed locally, so no
+travel-time service is involved.
 """
 import geopandas
 import googlemaps
@@ -54,57 +54,42 @@ def plan(client, origin="Washington Square Park", destination="Union Square"):
     return client.post("/", data={"origin": origin, "destination": destination})
 
 
-def test_route_page_shows_a_map_with_distance_and_time(client):
+def test_route_page_shows_a_map_with_distance_and_travel_time(client):
     response = plan(client)
     assert response.status_code == 200
     page = response.get_data(as_text=True)
     assert "leaflet" in page.lower()
     assert "Distance (mi)" in page and "0.57" in page  # 3000 ft of Segments
-    assert "Travel time (min)" in page
+    # 3000 ft = 0.568 mi; at 10 mph that is 3.4 min, shown as about 3 minutes.
+    assert "Travel Time" in page and "≈ 3 min" in page
 
 
-def google_bicycling(element):
-    """Stub the Distance Matrix to answer with this one element."""
-    def distance_matrix(self, *args, **kwargs):
-        return {"status": "OK", "rows": [{"elements": [element]}]}
-    return distance_matrix
+def one_straight_street(length_ft):
+    """Washington Square <-> Union Square as a single Segment of the given length."""
+    return routing.build_network(geopandas.GeoDataFrame([{
+        "geometry": LineString([WASHINGTON_SQ, UNION_SQ]), "trafdir": "TW", "bike_trafd": None,
+        "bike_lane": "1", "rw_type": "1", "shape_leng": str(length_ft),
+    }], geometry="geometry"))
 
 
-def test_travel_time_uses_googles_metres_and_seconds_not_its_display_text(client, monkeypatch):
-    # Google rides 800 m in an hour; our Route is 3000 ft = 914.4 m -> 68.58 min.
-    monkeypatch.setattr(googlemaps.Client, "distance_matrix", google_bicycling({
-        "status": "OK",
-        "distance": {"text": "800 m", "value": 800},
-        "duration": {"text": "1 hour", "value": 3600},
-    }))
+@pytest.mark.parametrize("length_ft, travel_time", [
+    (2640, "≈ 3 min"),    # 0.5 mi at 10 mph: 3 min exactly
+    (5280, "≈ 6 min"),    # 1 mi
+    (11088, "≈ 13 min"),  # 2.1 mi: 12.6 min rounds up
+    (26400, "≈ 30 min"),  # 5 mi
+])
+def test_travel_time_grows_with_route_length_at_riding_speed(serve, length_ft, travel_time):
+    page = plan(serve(one_straight_street(length_ft))).get_data(as_text=True)
+    assert travel_time in page
+
+
+def test_travel_time_is_shown_even_when_google_is_unreachable(client, monkeypatch):
+    def unreachable(*args, **kwargs):
+        raise googlemaps.exceptions.Timeout()
+    monkeypatch.setattr(googlemaps.Client, "distance_matrix", unreachable)
     page = plan(client).get_data(as_text=True)
-    assert "0.57" in page  # miles, from our own Route length
-    assert "68.58" in page
-
-
-def google_fails(error):
-    def distance_matrix(self, *args, **kwargs):
-        raise error
-    return distance_matrix
-
-
-@pytest.mark.parametrize("distance_matrix", [
-    google_bicycling({"status": "ZERO_RESULTS"}),
-    google_bicycling({"status": "NOT_FOUND"}),
-    google_bicycling({"status": "OK", "distance": {"text": "1 m", "value": 0},
-                      "duration": {"text": "1 min", "value": 0}}),
-    google_fails(googlemaps.exceptions.ApiError("OVER_QUERY_LIMIT")),
-    google_fails(googlemaps.exceptions.TransportError("connection reset")),
-    google_fails(googlemaps.exceptions.Timeout()),
-], ids=["zero-results", "not-found", "zero-distance", "api-error", "transport-error", "timeout"])
-def test_route_is_still_shown_when_the_travel_time_lookup_fails(client, monkeypatch, distance_matrix):
-    monkeypatch.setattr(googlemaps.Client, "distance_matrix", distance_matrix)
-    response = plan(client)
-    assert response.status_code == 200
-    page = response.get_data(as_text=True)
-    assert "leaflet" in page.lower()
-    assert "Distance (mi)" in page and "0.57" in page
-    assert "Travel time (min)" in page and "unavailable" in page
+    assert "≈ 3 min" in page
+    assert "unavailable" not in page
 
 
 def test_unknown_address_shows_a_friendly_message(client):

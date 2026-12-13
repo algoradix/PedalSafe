@@ -7,7 +7,7 @@ PedalSafe Route Planner is a web app designed to calculate and visualize the _sa
 ## Features
 - **Dynamic Route Calculation:** Input an origin and destination to receive the optimal bike route, considering bike lane hierarchy, travel distance, and road network directionality.
 - **Visualization:** View the route on an interactive map.
-- **Distance and Time Estimates:** Get estimated distance and travel time for the bike route.
+- **Distance and Travel Time:** Get the Route's distance and an estimated Travel Time at a Riding Speed of 10 mph.
 
 ## Tools & Technologies Used
 - 🌶️ **Flask:** Web framework for handling HTTP requests and rendering templates.
@@ -15,7 +15,7 @@ PedalSafe Route Planner is a web app designed to calculate and visualize the _sa
 - 🕸️ **NetworkX:** For graph generation and route calculations.
 - ⚙️ **Momepy:** For converting GeoDataFrames to NetworkX graphs.
 - 🗺️ **Folium:** For map visualization.
-- 🧭 **Google Maps API:** For geocoding addresses and estimating travel times.
+- 🧭 **Google Maps API:** For geocoding addresses.
 
 ## Setup
 Requires Python 3.12 or newer.
@@ -33,7 +33,7 @@ pip install -r requirements-dev.txt   # app + pytest; use requirements.txt for t
 ```
 cp .env.example .env
 ```
-Only two Google APIs are used: the **Geocoding API** (typed address → coordinates) and the legacy **Distance Matrix API** (bicycling travel time). Enable just those on the key.
+Only the Google **Geocoding API** (typed address → coordinates) is used. Enable just that on the key.
 
 3. Build the Street Network (once, and again whenever the street data changes):
 ```
@@ -45,7 +45,7 @@ This reads `road_data/nyc_road_data.geojson` and writes `road_data/street_networ
 ```
 python main.py
 ```
-Then open http://127.0.0.1:8080, enter an origin and destination, and the Route is drawn on the map with its distance and estimated travel time. In production, serve with `gunicorn main:app`.
+Then open http://127.0.0.1:8080, enter an origin and destination, and the Route is drawn on the map with its distance and estimated Travel Time. In production, serve with `gunicorn main:app`.
 
 ## Tests
 ```
@@ -79,7 +79,7 @@ scripts/
   geocoding.py           Typed address -> (lng, lat) via Google; AddressNotFound
   route_planner.py       generate_route: plan the Route, draw it, estimate distance and time
   maps.py                Base map and Route map (folium)
-  google_client.py       Shared Google Maps client (geocoding, travel time)
+  google_client.py       Shared Google Maps client (geocoding)
   config.py              Reads GOOGLE_MAPS_API_KEY from the environment / .env
 benchmark/               Latency and memory benchmark (python -m benchmark.run)
 tests/                   pytest suite

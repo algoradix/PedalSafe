@@ -51,8 +51,8 @@
         <b>Distance (mi): </b>
         <span> {{ estimate.distance_mi }}</span>
         <br />
-        <b>Travel time (min): </b>
-        <span style="margin-bottom: 10px">{{ estimate.time_min if estimate.time_min is not none else "unavailable" }}</span>
+        <b>Travel Time: </b>
+        <span style="margin-bottom: 10px">≈ {{ estimate.travel_time_min }} min</span>
         {% endif %}
       </div>
     </div>
