@@ -1,6 +1,6 @@
-"""Plan a Route between two typed addresses on the loaded Street Network.
+"""Plan a Route between two located points on the loaded Street Network.
 
-Geocoding is passed in; Travel Time is estimated locally from the Route's length.
+Travel Time is estimated locally from the Route's length.
 """
 import math
 from typing import NamedTuple
@@ -29,12 +29,11 @@ class NoRoute(ValueError):
     """The Street Network has no Route from the Origin to the Destination."""
 
 
-def generate_route(street_network, geocoder, origin_address, destination_address):
-    """(Route map HTML, TravelEstimate, Safety Breakdown) for the Route between two addresses.
-
-    Raises AddressNotFound (from the geocoder) or NoRoute.
+def generate_route(street_network, origin, destination):
+    """(Route map HTML, TravelEstimate, Safety Breakdown) for the Route between two
+    (lng, lat) points. Raises NoRoute.
     """
-    route = plan_route(street_network, geocoder(origin_address), geocoder(destination_address))
+    route = plan_route(street_network, origin, destination)
     if route is None:
-        raise NoRoute(f"No Route from {origin_address!r} to {destination_address!r}")
+        raise NoRoute(f"No Route from {origin} to {destination}")
     return route_map(route), distance_and_time(route), safety_breakdown(route)

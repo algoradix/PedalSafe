@@ -13,8 +13,9 @@ from tests.conftest import UNION_SQ, WASHINGTON_SQ
 GEOSEARCH = {"Washington Square Park": WASHINGTON_SQ, "Union Square": UNION_SQ}
 
 
-def fake_geosearch(url, timeout=None):
+def fake_geosearch(request, timeout=None):
     """Stubbed HTTP: GeoSearch's reply for the two known addresses."""
+    url = getattr(request, "full_url", request)
     text = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["text"][0]
     lng, lat = GEOSEARCH[text]
     reply = {"type": "FeatureCollection", "features": [
@@ -24,7 +25,7 @@ def fake_geosearch(url, timeout=None):
 
 
 def test_the_app_starts_and_plans_a_route_with_no_api_key(monkeypatch, network_file):
-    monkeypatch.delenv("GOOGLE_MAPS_API_KEY", raising=False)
+    monkeypatch.delenv("PEDALSAFE_GOOGLE_API_KEY", raising=False)
     monkeypatch.setattr(routing, "NETWORK_PATH", network_file)
     monkeypatch.setattr(urllib.request, "urlopen", fake_geosearch)
     monkeypatch.delitem(sys.modules, "main", raising=False)

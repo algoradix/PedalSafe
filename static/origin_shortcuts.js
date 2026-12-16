@@ -1,8 +1,11 @@
 // Origin shortcuts:
 // - "use my location" fills the Origin with the nearest NYC address to the
-//   rider's current location (browser geolocation + GeoSearch reverse, ADR 0001);
-// - swap exchanges Origin and Destination without submitting.
+//   rider's current location (browser geolocation + GeoSearch reverse, ADR 0001)
+//   and pins the Origin to where the rider actually is (pins.js);
+// - swap exchanges Origin and Destination, with their pins, without submitting.
 // (An ES module: strict, and nothing here leaks into the page's globals.)
+
+import { pin, swapPins } from './pins.js';
 
 const GEOSEARCH_REVERSE = 'https://geosearch.planninglabs.nyc/v2/reverse';
 const OUTSIDE_NYC = "You're outside New York City";
@@ -47,6 +50,7 @@ window.addEventListener('DOMContentLoaded', () => {
       return;
     }
     origin.value = address;
+    pin(origin, position.coords.latitude, position.coords.longitude);
   }
 
   document.getElementById('use-my-location').addEventListener('click', () => {
@@ -63,5 +67,6 @@ window.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('swap').addEventListener('click', () => {
     [origin.value, destination.value] = [destination.value, origin.value];
+    swapPins(origin, destination);
   });
 });

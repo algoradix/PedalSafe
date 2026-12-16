@@ -13,6 +13,7 @@ import pytest
 from shapely.geometry import LineString
 
 from scripts import routing
+from scripts.geocoding import GeocoderUnavailable
 from scripts.web import create_app
 
 from tests.conftest import MIDWAY, UNION_SQ, WASHINGTON_SQ, fake_geocoder
@@ -146,10 +147,15 @@ def test_a_route_lives_at_a_shareable_url_of_the_two_addresses(client):
 
 
 def test_the_form_submits_only_the_two_addresses_by_get(client):
+    """Each address also has a place pin, but it's disabled (so not sent) until a
+    suggested place is picked."""
     page = client.get("/").get_data(as_text=True)
     form = page[page.index("<form"):page.index("</form>")]
     assert 'method="get"' in form
-    assert sorted(re.findall(r'\bname="([^"]+)"', form)) == ["destination", "origin"]
+    inputs = re.findall(r"<input\b[^>]*>", form, re.S)
+    sent = [re.search(r'\bname="([^"]+)"', tag).group(1) for tag in inputs
+            if "name=" in tag and not re.search(r"\sdisabled\b", tag)]
+    assert sorted(sent) == ["destination", "origin"]
 
 
 @pytest.mark.parametrize("query, missing, kept, message", [
@@ -217,6 +223,40 @@ def test_much_shorter_no_lane_route_is_chosen_over_a_vastly_longer_protected_one
     assert distance_mi(page) == 0.4
 
 
+# --- Picked places: a pinned point instead of looking the name up ---
+
+def as_pin(point):
+    lng, lat = point
+    return f"{lat},{lng}"
+
+
+def test_a_picked_place_is_routed_from_its_pinned_point_not_its_name(client):
+    # "Huso's" is unknown to the (fake) geocoder: only the pins locate the Route.
+    response = client.get("/", query_string={
+        "origin": "Huso's, Duane Street, Tribeca", "origin_at": as_pin(WASHINGTON_SQ),
+        "destination": "Some café", "destination_at": as_pin(UNION_SQ)})
+    page = response.get_data(as_text=True)
+    assert ("Distance", "0.57 mi") in results(page)
+    assert ("Origin", "Huso's, Duane Street, Tribeca") in results(page)
+
+
+def test_the_pins_are_kept_in_the_form_so_the_route_can_be_replanned(client):
+    page = client.get("/", query_string={
+        "origin": "Huso's", "origin_at": as_pin(WASHINGTON_SQ),
+        "destination": "Union Square"}).get_data(as_text=True)
+    assert f'name="origin_at" id="origin-at" value="{as_pin(WASHINGTON_SQ)}"' in html.unescape(page)
+    assert re.search(r'name="destination_at" id="destination-at" value=""\s+disabled', page)
+
+
+@pytest.mark.parametrize("pin", ["", "nonsense", "40.7", "34.05,-118.24", "nan,nan"],
+                         ids=["empty", "garbled", "one-number", "outside-nyc", "nan"])
+def test_a_missing_or_bad_pin_falls_back_to_looking_up_the_address(client, pin):
+    page = client.get("/", query_string={
+        "origin": "Washington Square Park", "origin_at": pin,
+        "destination": "Union Square"}).get_data(as_text=True)
+    assert ("Distance", "0.57 mi") in results(page)
+
+
 # --- Route display: Protection Level colours, legend and Safety Breakdown ---
 
 def chain(*stretches):
@@ -247,15 +287,15 @@ def route_page(serve, *stretches):
 
 def test_consecutive_segments_at_the_same_protection_level_are_one_line(serve):
     page = route_page(serve, ("1", 1000), ("1", 1000), ("2", 1000))
-    assert drawn_lines(page) == [("green", False, 3), ("blue", False, 2)]
+    assert drawn_lines(page) == [("#16a34a", False, 3), ("#2563eb", False, 2)]
 
 
 @pytest.mark.parametrize("bike_lane, colour", [
-    ("1", "green"), ("2", "blue"), ("3", "orange"), (None, "red"),
-    ("4", "green"),                   # Links are Protected
-    ("5", "blue"), ("9", "blue"),     # I <-> II: Painted
-    ("8", "orange"), ("10", "orange"),  # I <-> III: Shared
-    ("6", "orange"), ("11", "orange"),  # II <-> III: Shared
+    ("1", "#16a34a"), ("2", "#2563eb"), ("3", "#f59e0b"), (None, "#dc2626"),
+    ("4", "#16a34a"),                   # Links are Protected
+    ("5", "#2563eb"), ("9", "#2563eb"),     # I <-> II: Painted
+    ("8", "#f59e0b"), ("10", "#f59e0b"),  # I <-> III: Shared
+    ("6", "#f59e0b"), ("11", "#f59e0b"),  # II <-> III: Shared
 ])
 def test_each_segment_is_coloured_by_its_lesser_protection(serve, bike_lane, colour):
     assert drawn_lines(route_page(serve, (bike_lane, 1000))) == [(colour, False, 2)]
@@ -263,24 +303,24 @@ def test_each_segment_is_coloured_by_its_lesser_protection(serve, bike_lane, col
 
 def test_a_Link_joins_the_protected_lines_around_it(serve):
     page = route_page(serve, ("1", 1000), ("4", 100), ("1", 1000))
-    assert drawn_lines(page) == [("green", False, 4)]
+    assert drawn_lines(page) == [("#16a34a", False, 4)]
 
 
-def test_stairs_are_dashed_grey_and_apart_from_no_lane(serve):
+def test_stairs_are_dotted_slate_and_apart_from_no_lane(serve):
     page = route_page(serve, (None, 1000), ("7", 100), (None, 1000))
-    assert drawn_lines(page) == [("red", False, 2), ("grey", True, 2), ("red", False, 2)]
+    assert drawn_lines(page) == [("#dc2626", False, 2), ("#64748b", True, 2), ("#dc2626", False, 2)]
 
 
 def legend_entries(page):
     """The page's legend, as (label, colour, dashed)."""
     return [(label.strip(), colour, line == "dashed") for line, colour, label in re.findall(
-        r'class="swatch" style="border-top: 4px (solid|dashed) (\w+)"></span>([^<]+)</li>', page)]
+        r'class="swatch" style="border-top: 4px (solid|dashed) (#?\w+)"></span>([^<]+)</li>', page)]
 
 
 def test_route_page_has_a_legend_of_every_protection_level_and_stairs(client):
     assert legend_entries(plan(client).get_data(as_text=True)) == [
-        ("Protected", "green", False), ("Painted", "blue", False), ("Shared", "orange", False),
-        ("No lane", "red", False), ("Stairs", "grey", True),
+        ("Protected", "#16a34a", False), ("Painted", "#2563eb", False), ("Shared", "#f59e0b", False),
+        ("No lane", "#dc2626", False), ("Stairs", "#64748b", True),
     ]
 
 
@@ -306,7 +346,7 @@ def test_route_page_shows_the_safety_breakdown_by_share_of_length(serve, stretch
 
 def test_safety_breakdown_matches_the_colours_drawn(serve):
     page = route_page(serve, ("8", 600), ("5", 400))  # I->III and I->II transitions
-    assert drawn_lines(page) == [("orange", False, 2), ("blue", False, 2)]
+    assert drawn_lines(page) == [("#f59e0b", False, 2), ("#2563eb", False, 2)]
     assert safety_breakdown(page) == "Painted 40% · Shared 60%"
 
 
@@ -329,3 +369,67 @@ def test_no_element_repeats_an_attribute(client, url):
     parser = _DuplicateAttributes()
     parser.feed(client.get(url).get_data(as_text=True))
     assert parser.found == []
+
+
+# --- Address Suggestions, served from this server so the key stays here (ADR 0003) ---
+
+class FakePlaces:
+    def __init__(self, fail=False):
+        self.fail = fail
+        self.calls = []
+
+    def suggest(self, text, session=None):
+        self.calls.append(("suggest", text, session))
+        if self.fail:
+            raise GeocoderUnavailable("Google is down")
+        return [{"label": "Huso's, Duane Street", "name": "Huso's",
+                 "detail": "Duane Street", "place_id": "huso"}]
+
+    def locate(self, place_id, session=None):
+        self.calls.append(("locate", place_id, session))
+        if self.fail:
+            raise GeocoderUnavailable("Google is down")
+        if place_id != "huso":
+            raise LookupError(place_id)
+        return WASHINGTON_SQ
+
+
+@pytest.fixture
+def places_client(network_file):
+    places = FakePlaces()
+    return create_app(routing.load_network(network_file), fake_geocoder, places).test_client(), places
+
+
+def test_suggestions_are_served_as_json_in_the_riders_session(places_client):
+    client, places = places_client
+    response = client.get("/suggestions", query_string={"q": "huso", "session": "s1"})
+    assert response.json == [{"label": "Huso's, Duane Street", "name": "Huso's",
+                              "detail": "Duane Street", "place_id": "huso"}]
+    assert places.calls == [("suggest", "huso", "s1")]
+
+
+@pytest.mark.parametrize("text", ["", "hu", "x" * 201])
+def test_too_short_or_long_text_gets_no_suggestions_and_no_call(places_client, text):
+    client, places = places_client
+    assert client.get("/suggestions", query_string={"q": text}).json == []
+    assert places.calls == []
+
+
+def test_a_picked_place_is_located(places_client):
+    client, places = places_client
+    lng, lat = WASHINGTON_SQ
+    assert client.get("/places/huso?session=s1").json == {"lat": lat, "lng": lng}
+    assert places.calls == [("locate", "huso", "s1")]
+    assert client.get("/places/nope").status_code == 404
+
+
+def test_a_failing_places_service_answers_503(network_file):
+    client = create_app(routing.load_network(network_file), fake_geocoder,
+                        FakePlaces(fail=True)).test_client()
+    assert client.get("/suggestions?q=huso").status_code == 503
+    assert client.get("/places/huso").status_code == 503
+
+
+def test_without_a_places_service_there_are_no_suggestions(client):
+    assert client.get("/suggestions?q=huso").json == []
+    assert client.get("/places/huso").status_code == 404

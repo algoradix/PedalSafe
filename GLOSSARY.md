@@ -45,7 +45,7 @@ The point on the Street Network nearest to the location the rider gave for the s
 _Avoid_: source, target, from/to node
 
 **Address Suggestion**:
-A New York City address offered to the rider while they type an Origin or Destination.
+A New York City address, or a named place such as a restaurant, offered to the rider while they type an Origin or Destination. A picked suggestion fixes the Origin or Destination at that place, whatever its label says.
 _Avoid_: autocomplete result, autofill, prediction
 
 **Travel Time**:

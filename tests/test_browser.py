@@ -3,14 +3,15 @@
 The app factory serves the page on a local port, on the fixture Street Network
 with the fake geocoder. The browser may only reach that server: every other
 request (GeoSearch, map tiles, CDNs) is aborted unless a test stubs it, so the
-suite runs offline. Later address-entry tests stub GeoSearch with
-`page.route("https://geosearch.planninglabs.nyc/v2/autocomplete**", ...)`.
+suite runs offline. Address Suggestion tests stub the server's own
+/suggestions and /places/<id> routes, which would call Google.
 
 Run them with `pytest -m browser`; skip them with `pytest -m "not browser"`.
 One-off setup: `python -m playwright install chromium`.
 """
 import json
 import threading
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from playwright.sync_api import expect
@@ -19,7 +20,7 @@ from werkzeug.serving import make_server
 from scripts import routing
 from scripts.web import create_app
 
-from tests.conftest import fake_geocoder
+from tests.conftest import UNION_SQ, WASHINGTON_SQ, fake_geocoder
 
 pytestmark = pytest.mark.browser
 
@@ -57,69 +58,70 @@ def test_a_typed_address_is_planned_into_a_route(page, live_server):
     expect(page.locator("body")).to_contain_text("≈ 3 min")
 
 
-AUTOCOMPLETE = "https://geosearch.planninglabs.nyc/v2/autocomplete**"
+# --- Address Suggestions, from Google Places through this server (ADR 0003) ---
+# The page asks /suggestions and /places/<id>; the tests stub both routes.
 
 UNION_SQUARE_SUGGESTIONS = [
-    "7 UNION SQUARE, New York, NY, USA",
-    "15 UNION SQUARE, New York, NY, USA",
-    "29 UNION SQUARE, New York, NY, USA",
+    "7 Union Square, New York, NY, USA",
+    "15 Union Square, New York, NY, USA",
+    "29 Union Square, New York, NY, USA",
 ]
+HUSOS = "Huso's, Duane Street, New York, NY, USA"
 
 
-def _feature(label):
-    return {
-        "type": "Feature",
-        "geometry": {"type": "Point", "coordinates": [-73.991754, 40.7357]},
-        "properties": {"label": label},
-    }
+def _json(route, body, status=200):
+    route.fulfill(status=status, content_type="application/json", body=json.dumps(body))
 
 
 @pytest.fixture
-def geosearch(page):
-    """GeoSearch autocomplete, stubbed to offer Union Square Address Suggestions.
-
-    Returns the URLs of the requests the page sent to it.
-    """
-    calls = []
+def places(page, live_server):
+    """Suggestions stubbed to offer three Union Square addresses and Huso's (placed
+    on Washington Square so the fixture Street Network reaches it). Returns the
+    URLs the page asked for, under "suggestions" and "places"."""
+    calls = {"suggestions": [], "places": []}
 
     def suggest(route):
-        calls.append(route.request.url)
-        route.fulfill(
-            status=200,
-            content_type="application/json",
-            headers={"Access-Control-Allow-Origin": "*"},
-            body=json.dumps({
-                "type": "FeatureCollection",
-                "features": [_feature(label) for label in UNION_SQUARE_SUGGESTIONS],
-            }),
-        )
+        calls["suggestions"].append(route.request.url)
+        if "q=HUSO" in route.request.url:
+            found = [{"label": HUSOS, "name": "Huso's", "place_id": "huso",
+                      "detail": "Duane Street, New York, NY, USA"}]
+        else:
+            found = [{"label": label, "name": label, "detail": "", "place_id": f"us{i}"}
+                     for i, label in enumerate(UNION_SQUARE_SUGGESTIONS)]
+        _json(route, found)
 
-    page.route(AUTOCOMPLETE, suggest)
+    def locate(route):
+        calls["places"].append(route.request.url)
+        lng, lat = WASHINGTON_SQ if "/places/huso" in route.request.url else UNION_SQ
+        _json(route, {"lat": lat, "lng": lng})
+
+    page.route(live_server + "/suggestions**", suggest)
+    page.route(live_server + "/places/**", locate)
     return calls
 
 
-def test_address_suggestions_appear_while_typing(page, live_server, geosearch):
+def test_address_suggestions_appear_while_typing(page, live_server, places):
     page.goto(live_server)
     page.get_by_label("Destination").press_sequentially("union sq", delay=30)
 
     options = page.get_by_role("listbox").get_by_role("option")
     expect(options).to_have_text(UNION_SQUARE_SUGGESTIONS)
-    assert len(geosearch) == 1, "requests are debounced while the rider types"
-    assert "text=union+sq" in geosearch[0]
+    assert len(places["suggestions"]) == 1, "requests are debounced while the rider types"
+    assert "q=union+sq" in places["suggestions"][0]
 
 
-def test_an_address_suggestion_can_be_picked_with_the_mouse(page, live_server, geosearch):
+def test_an_address_suggestion_can_be_picked_with_the_mouse(page, live_server, places):
     page.goto(live_server)
     destination = page.get_by_label("Destination")
     destination.press_sequentially("union sq")
 
-    page.get_by_role("option", name="15 UNION SQUARE, New York, NY, USA").click()
+    page.get_by_role("option", name="15 Union Square, New York, NY, USA").click()
 
-    expect(destination).to_have_value("15 UNION SQUARE, New York, NY, USA")
+    expect(destination).to_have_value("15 Union Square, New York, NY, USA")
     expect(page.get_by_role("listbox")).to_be_hidden()
 
 
-def test_an_address_suggestion_can_be_picked_with_the_keyboard(page, live_server, geosearch):
+def test_an_address_suggestion_can_be_picked_with_the_keyboard(page, live_server, places):
     page.goto(live_server)
     destination = page.get_by_label("Destination")
     destination.press_sequentially("union sq")
@@ -127,17 +129,17 @@ def test_an_address_suggestion_can_be_picked_with_the_keyboard(page, live_server
 
     destination.press("ArrowDown")
     destination.press("ArrowDown")
-    expect(page.get_by_role("option", name="15 UNION SQUARE, New York, NY, USA")).to_have_attribute(
+    expect(page.get_by_role("option", name="15 Union Square, New York, NY, USA")).to_have_attribute(
         "aria-selected", "true"
     )
     destination.press("Enter")
 
-    expect(destination).to_have_value("15 UNION SQUARE, New York, NY, USA")
+    expect(destination).to_have_value("15 Union Square, New York, NY, USA")
     expect(page.get_by_role("listbox")).to_be_hidden()
     expect(page).to_have_url(live_server + "/")  # picking with Enter doesn't submit the form
 
 
-def test_escape_closes_the_address_suggestions(page, live_server, geosearch):
+def test_escape_closes_the_address_suggestions(page, live_server, places):
     page.goto(live_server)
     origin = page.get_by_label("Origin")
     origin.press_sequentially("union sq")
@@ -149,18 +151,28 @@ def test_escape_closes_the_address_suggestions(page, live_server, geosearch):
     expect(origin).to_have_value("union sq")
 
 
+def test_one_session_runs_from_typing_to_the_pick(page, live_server, places):
+    page.goto(live_server)
+    page.get_by_label("Origin").press_sequentially("HUSO")
+    page.get_by_role("option", name=HUSOS).click()
+    expect(page.locator("#origin-at")).to_be_enabled()
+
+    session = parse_qs(urlsplit(places["suggestions"][0]).query)["session"][0]
+    assert parse_qs(urlsplit(places["places"][0]).query)["session"] == [session]
+
+
 @pytest.mark.parametrize("failure", ["unreachable", "server error"])
-def test_typing_and_planning_still_work_when_geosearch_fails(page, live_server, failure):
+def test_typing_and_planning_still_work_when_suggestions_fail(page, live_server, failure):
     def fail(route):
         if failure == "unreachable":
             route.abort()
         else:
-            route.fulfill(status=500, body="Internal Server Error")
+            _json(route, [], status=503)
 
-    page.route(AUTOCOMPLETE, fail)
+    page.route(live_server + "/suggestions**", fail)
     page.goto(live_server)
     page.get_by_label("Origin").press_sequentially("Washington Square Park")
-    with page.expect_request(AUTOCOMPLETE):
+    with page.expect_request(live_server + "/suggestions**"):
         page.get_by_label("Destination").press_sequentially("Union Square")
 
     expect(page.get_by_role("listbox")).to_be_hidden()
@@ -169,6 +181,65 @@ def test_typing_and_planning_still_work_when_geosearch_fails(page, live_server, 
 
     expect(page.locator(".results")).to_contain_text("Distance 0.57 mi")
     expect(page.locator(".error")).to_have_count(0)
+
+
+def test_a_picked_place_is_routed_from_where_it_is(page, live_server, places):
+    page.goto(live_server)
+    origin = page.get_by_label("Origin")
+    origin.press_sequentially("HUSO")
+    page.get_by_role("option", name=HUSOS).click()
+    expect(origin).to_have_value(HUSOS)
+    expect(page.locator("#origin-at")).to_be_enabled()
+
+    page.get_by_label("Destination").fill("Union Square")
+    page.get_by_role("button", name="Generate map").click()
+
+    # The fake geocoder doesn't know "Huso's": the pin alone locates the Origin.
+    expect(page.locator(".results")).to_contain_text("Distance 0.57 mi")
+    lng, lat = WASHINGTON_SQ
+    assert f"origin_at={lat:.6f}%2C{lng:.6f}" in page.url
+
+
+def test_a_place_whose_location_cant_be_found_is_left_unpinned(page, live_server, places):
+    page.route(live_server + "/places/**", lambda route: _json(route, {}, status=503))
+    page.goto(live_server)
+    page.get_by_label("Origin").press_sequentially("union sq")
+    page.get_by_role("option", name="7 Union Square, New York, NY, USA").click()
+    page.get_by_label("Destination").fill("Washington Square Park")
+    page.get_by_role("button", name="Generate map").click()
+
+    expect(page.locator("body")).to_contain_text("couldn't find")
+    assert "origin_at" not in page.url
+
+
+def test_editing_a_picked_place_drops_its_pin(page, live_server, places):
+    page.goto(live_server)
+    origin = page.get_by_label("Origin")
+    origin.press_sequentially("HUSO")
+    page.get_by_role("option", name=HUSOS).click()
+    expect(page.locator("#origin-at")).to_be_enabled()
+
+    origin.fill("Washington Square Park")
+    page.get_by_label("Destination").fill("Union Square")
+    page.get_by_role("button", name="Generate map").click()
+
+    expect(page).to_have_url(live_server + "/?origin=Washington+Square+Park&destination=Union+Square")
+
+
+def test_swap_carries_each_pin_with_its_place(page, live_server, places):
+    page.goto(live_server)
+    page.get_by_label("Destination").press_sequentially("HUSO")
+    page.get_by_role("option", name=HUSOS).click()
+    expect(page.locator("#destination-at")).to_be_enabled()
+    page.get_by_label("Origin").fill("Union Square")
+
+    page.get_by_role("button", name="Swap Origin and Destination").click()
+    page.get_by_role("button", name="Generate map").click()
+
+    expect(page.locator(".results")).to_contain_text("Distance 0.57 mi")
+    lng, lat = WASHINGTON_SQ
+    assert f"origin_at={lat:.6f}%2C{lng:.6f}" in page.url
+    assert "destination_at" not in page.url
 
 
 def test_swap_exchanges_origin_and_destination_without_submitting(page, live_server):
@@ -379,3 +450,14 @@ def test_the_page_scripts_log_nothing_on_load(page, live_server):
     page.goto(live_server, wait_until="load")
 
     assert messages == []
+
+
+def test_the_map_is_loaded_into_its_frame_from_a_blob_url(page, live_server):
+    """MapLibre stalls in an about:srcdoc document, so the inline map page is
+    reloaded from a blob: URL that still holds the Route. (Offline, Leaflet itself
+    doesn't load, so the lines can't be checked as drawn.)"""
+    page.goto(live_server + ROUTE_PAGE)
+    frame = page.frame_locator("[title='Route map']")
+    expect(frame.locator(".folium-map")).to_be_attached()
+    assert page.frames[1].url.startswith("blob:" + live_server)
+    assert "L.polyline" in page.frames[1].content()

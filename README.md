@@ -15,7 +15,8 @@ PedalSafe Route Planner is a web app designed to calculate and visualize the _sa
 - 🕸️ **NetworkX:** For graph generation and route calculations.
 - ⚙️ **Momepy:** For converting GeoDataFrames to NetworkX graphs.
 - 🗺️ **Folium:** For map visualization.
-- 🧭 **NYC GeoSearch:** For looking up typed addresses (free, no API key).
+- 🧭 **Google Places Autocomplete:** Address Suggestions while typing, proxied through the server so the key never reaches the browser.
+- 🗺️ **NYC GeoSearch + Photon:** For looking up typed addresses and named places like restaurants (free, no API key).
 
 ## Setup
 Requires Python 3.12 or newer.
@@ -29,7 +30,7 @@ source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements-dev.txt   # app + pytest + Playwright; use requirements.txt for the app only
 ```
 
-No API key is needed: typed addresses are looked up with NYC Planning Labs' [GeoSearch](https://geosearch.planninglabs.nyc/) (see [ADR 0001](docs/adr/0001-nyc-geosearch-instead-of-google.md)), which is free and covers New York City only.
+Address Suggestions come from Google Places Autocomplete (Places API (New); see [ADR 0003](docs/adr/0003-google-places-for-address-suggestions.md)). Put `PEDALSAFE_GOOGLE_API_KEY=…` in `.env` (or the environment), with **Places API (New)** enabled for that key; without a key the app still runs, just with no suggestions. Typed addresses are looked up with NYC Planning Labs' [GeoSearch](https://geosearch.planninglabs.nyc/) (see [ADR 0001](docs/adr/0001-nyc-geosearch-instead-of-google.md)), which is free and covers New York City only. Named places GeoSearch doesn't know, such as restaurants, come from [Photon](https://photon.komoot.io/) (OpenStreetMap), limited to NYC (see [ADR 0002](docs/adr/0002-photon-for-named-places.md)).
 
 2. Build the Street Network (once, and again whenever the street data changes):
 ```
@@ -49,7 +50,7 @@ Then open http://127.0.0.1:8080, enter an origin and destination, and the Route 
 ```
 pytest
 ```
-Runs offline; no API key or built network needed. Tests never call GeoSearch: the geocoder's HTTP is stubbed and the app uses a fake geocoder.
+Runs offline; no API key or built network needed. Tests never call GeoSearch or Google: their HTTP is stubbed and the app uses a fake geocoder.
 
 The browser tests (marked `browser`, in `tests/test_browser.py`) drive the real page in headless Chromium with [pytest-playwright](https://playwright.dev/python/), installed by `requirements-dev.txt`. Install the browser once:
 ```
@@ -80,7 +81,8 @@ scripts/
   web.py                 Flask app factory: create_app(network, geocoder)
   routing.py             build_network / plan_route / save_network / load_network
   build_network.py       Build command: street data -> road_data/street_network.pickle
-  geocoding.py           Typed address -> (lng, lat) via NYC GeoSearch; AddressNotFound, GeocoderUnavailable
+  places.py              Address Suggestions from Google Places Autocomplete (server-side, key stays here)
+  geocoding.py           Typed address or place -> (lng, lat) via NYC GeoSearch, else Photon; AddressNotFound, GeocoderUnavailable
   route_planner.py       generate_route: plan the Route, draw it, estimate distance and time
   maps.py                Base map and Route map (folium)
 benchmark/               Latency and memory benchmark (python -m benchmark.run)

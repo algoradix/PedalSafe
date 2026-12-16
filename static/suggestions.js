@@ -1,29 +1,42 @@
 // Address Suggestions: while the rider types an Origin or Destination, offer
-// NYC addresses from GeoSearch autocomplete (ADR 0001) as an accessible
-// listbox. Picking one only fills the field with its label; the server looks
-// that text up as usual. If GeoSearch fails, the list just doesn't appear.
+// NYC addresses and named places from Google Places Autocomplete (ADR 0003),
+// as an accessible listbox. The page asks this server (/suggestions and
+// /places/<id>), which holds the API key and calls Google. Picking one fills
+// the field with its label and pins its point (pins.js), so the server routes
+// from exactly there. If the service fails, suggestions just don't appear.
 // (An ES module: strict, and nothing here leaks into the page's globals.)
 
-const AUTOCOMPLETE_URL = 'https://geosearch.planninglabs.nyc/v2/autocomplete';
+import { pin, unpin } from './pins.js';
+
 const MIN_CHARACTERS = 3;
 const DEBOUNCE_MS = 250;
-const MAX_SUGGESTIONS = 5;
 
-// Up to MAX_SUGGESTIONS distinct labels from a GeoSearch FeatureCollection.
-function labelsFrom(collection) {
-  const labels = (collection.features || [])
-    .map((feature) => feature.properties && feature.properties.label)
-    .filter(Boolean);
-  return [...new Set(labels)].slice(0, MAX_SUGGESTIONS);
+// A suggestion: { label, name, detail, place_id }. `name` and `detail` are
+// the label split for display; `detail` may be empty.
+
+// One autocomplete session per field, from first keystroke to pick: Google
+// bills the session once rather than every keystroke.
+function newSession() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-// The Address Suggestion labels for the typed text. Throws if GeoSearch fails.
-async function fetchSuggestions(text, signal) {
-  const params = new URLSearchParams({ text, size: String(MAX_SUGGESTIONS) });
-  // A plain GET with no custom headers: GeoSearch rejects CORS preflights.
-  const response = await fetch(AUTOCOMPLETE_URL + '?' + params, { signal });
-  if (!response.ok) throw new Error('GeoSearch ' + response.status);
-  return labelsFrom(await response.json());
+async function fetchJson(url, signal) {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error(url + ' ' + response.status);
+  return response.json();
+}
+
+function fetchSuggestions(text, session, signal) {
+  return fetchJson('/suggestions?' + new URLSearchParams({ q: text, session }), signal);
+}
+
+// The picked place's [lng, lat].
+async function fetchPoint(placeId, session) {
+  const point = await fetchJson(
+    '/places/' + encodeURIComponent(placeId) + '?' + new URLSearchParams({ session }));
+  return [point.lng, point.lat];
 }
 
 function addressSuggestions(input) {
@@ -49,12 +62,15 @@ function addressSuggestions(input) {
   let timer = null;
   let pending = null;
   let active = -1;
+  let shown = [];
+  let session = newSession();
 
   const options = () => list.querySelectorAll('[role="option"]');
 
   function close() {
     list.hidden = true;
     list.replaceChildren();
+    shown = [];
     active = -1;
     input.setAttribute('aria-expanded', 'false');
     input.removeAttribute('aria-activedescendant');
@@ -74,23 +90,48 @@ function addressSuggestions(input) {
     }
   }
 
-  function pick(label) {
-    input.value = label;
+  async function pick(suggestion) {
+    input.value = suggestion.label;
+    unpin(input);
     close();
+    const pickedIn = session;
+    session = newSession(); // the pick ends this session
+    let lng, lat;
+    try {
+      [lng, lat] = await fetchPoint(suggestion.place_id, pickedIn);
+    } catch (error) {
+      return; // unpinned: the server looks the label up as typed text
+    }
+    // Only if the rider hasn't edited the field since picking.
+    if (input.value === suggestion.label && Number.isFinite(lat) && Number.isFinite(lng)) {
+      pin(input, lat, lng);
+    }
   }
 
-  function show(labels) {
+  function show(suggestions) {
     close();
-    if (labels.length === 0) return;
-    labels.forEach((label, i) => {
+    if (suggestions.length === 0) return;
+    shown = suggestions;
+    suggestions.forEach((suggestion, i) => {
       const option = document.createElement('li');
       option.id = list.id + '-' + i;
       option.setAttribute('role', 'option');
       option.setAttribute('aria-selected', 'false');
-      option.textContent = label;
+      if (suggestion.detail) {
+        option.setAttribute('aria-label', suggestion.label);
+        const name = document.createElement('span');
+        name.className = 'suggestion-name';
+        name.textContent = suggestion.name;
+        const detail = document.createElement('span');
+        detail.className = 'suggestion-detail';
+        detail.textContent = suggestion.detail;
+        option.append(name, detail);
+      } else {
+        option.textContent = suggestion.label;
+      }
       // Keep focus in the input so the list isn't closed before the click.
       option.addEventListener('mousedown', (event) => event.preventDefault());
-      option.addEventListener('click', () => pick(label));
+      option.addEventListener('click', () => pick(suggestion));
       list.appendChild(option);
     });
     list.hidden = false;
@@ -102,8 +143,8 @@ function addressSuggestions(input) {
     const controller = new AbortController();
     pending = controller;
     try {
-      const labels = await fetchSuggestions(text, controller.signal);
-      if (pending === controller && document.activeElement === input) show(labels);
+      const suggestions = await fetchSuggestions(text, session, controller.signal);
+      if (pending === controller && document.activeElement === input) show(suggestions);
     } catch (error) {
       // Suggestions are a convenience: on any failure, show nothing.
       if (pending === controller) close();
@@ -111,6 +152,7 @@ function addressSuggestions(input) {
   }
 
   input.addEventListener('input', () => {
+    unpin(input); // the text no longer names the picked place
     clearTimeout(timer);
     if (pending) pending.abort();
     pending = null;
@@ -133,7 +175,7 @@ function addressSuggestions(input) {
       highlight(active <= 0 ? count - 1 : active - 1);
     } else if (event.key === 'Enter' && active >= 0) {
       event.preventDefault();
-      pick(options()[active].textContent);
+      pick(shown[active]);
     } else if (event.key === 'Escape') {
       event.preventDefault();
       close();

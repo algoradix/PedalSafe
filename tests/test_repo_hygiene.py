@@ -29,8 +29,9 @@ def test_no_python_source_contains_a_google_key():
     assert offenders == []
 
 
-def test_google_and_its_key_config_are_gone():
-    """Addresses are looked up with NYC GeoSearch (ADR 0001); no API key is needed."""
+def test_no_google_client_library_or_dotenv_dependency():
+    """Google Places is called over plain HTTP from scripts/places.py (ADR 0003), and
+    main.py reads .env itself: no client library or python-dotenv is needed."""
     importers = [p for p in python_sources() if re.search(
         r"^\s*(import|from)\s+(googlemaps|dotenv)\b", p.read_text(), re.MULTILINE)]
     assert importers == []
