@@ -1,14 +1,432 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
 
+/* Street-sign plates in soft colours: warm paper, sage sign green, butter yellow.
+   Big Shoulders Display (Chicago street signage) for headings and figures,
+   Atkinson Hyperlegible (made for low-vision readers) for everything else. */
+:root {
+  --paper: #f4f1ea;
+  --card: #fbfaf6;
+  --ink: #2d2f2a;
+  --muted: #7b7d72;
+  --line: #ddd8cb;
+  --sign: #4f7a64;
+  --sign-deep: #3f6552;
+  --butter: #f2d98b;
+  --butter-deep: #e8c96a;
+  --danger: #b4493b;
+  --display: "Big Shoulders Display", "Arial Narrow", sans-serif;
+  --text: "Atkinson Hyperlegible", system-ui, sans-serif;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
 
 body {
-  font-family: "helvetica", sans-serif;
+  font-family: var(--text);
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Full-height map with a side panel; the panel stacks above the map on phones. */
+.layout {
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.panel {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 380px;
+  overflow-y: auto;
+  background: var(--paper);
+  border-right: 1px solid var(--line);
+}
+
+.map {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.map iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* Brand: a sign plate */
+.brand {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 22px 22px 18px;
+  color: var(--card);
+  background: var(--sign);
+  border-bottom: 5px solid var(--card);
+  box-shadow: 0 2px 0 var(--sign);
+}
+
+.brand h1 {
+  margin: 0;
+  font: 900 50px/0.84 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+}
+
+.brand-plate {
+  padding: 6px 8px 4px;
+  font: 800 12px/1.05 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
   text-align: center;
+  color: var(--sign-deep);
+  background: var(--card);
+  border-radius: 3px;
 }
 
-label {
+/* The Route: results first, figures big */
+.trip {
+  padding: 22px 22px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.results {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.results > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.results dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.trip-end {
+  grid-column: 1 / -1;
+  flex-direction: row !important;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.trip-end dt,
+.trip-figure dt,
+.trip-safety dt {
+  font: 800 12px var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+
+.trip-end dt {
+  flex: none;
+  width: 82px;
+}
+
+.trip-end dd {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.trip-figure {
+  margin-top: 14px;
+  flex-direction: column-reverse !important; /* the figure above its label */
+}
+
+.trip-figure dd {
+  font: 800 50px/0.9 var(--display);
+  color: var(--sign-deep);
+  white-space: nowrap;
+}
+
+.trip-figure dt {
+  margin-top: 6px;
+}
+
+.trip-safety {
+  grid-column: 1 / -1;
+  margin-top: 16px;
+  order: 1;
+}
+
+.trip-safety dd {
+  margin-top: 2px;
+  font-size: 0.875rem;
+}
+
+.safety-bar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  margin: 10px 0 14px;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.safety-bar span {
+  opacity: 0.8;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+}
+
+.legend .swatch {
   display: inline-block;
-  width: 140px;
-  text-align: right;
+  width: 20px;
+  margin-right: 6px;
+  opacity: 0.85;
 }
 
+/* Form */
+form {
+  padding: 22px;
+}
 
+.field label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font: 800 15px var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.stop-badge {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--ink);
+  background: var(--butter);
+  border-radius: 50%;
+}
+
+.field-row {
+  display: flex;
+  gap: 8px;
+}
+
+.field-row > .address-field,
+.field-row > input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.field-row input {
+  width: 100%;
+  padding: 12px;
+  font: 700 1rem var(--text);
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.field-row input:focus {
+  outline: none;
+  border-color: var(--sign);
+  box-shadow: 0 0 0 3px rgba(79, 122, 100, 0.2);
+}
+
+.field-row input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.icon-button {
+  flex: none;
+  width: 46px;
+  font-size: 1.2rem;
+  color: var(--ink);
+  background: var(--butter);
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.icon-button:hover {
+  background: var(--butter-deep);
+}
+
+.swap {
+  display: block;
+  margin: 8px 0 6px auto;
+  padding: 2px 0;
+  font: 800 13px var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.swap:hover {
+  color: var(--sign-deep);
+}
+
+.submit {
+  width: 100%;
+  margin-top: 20px;
+  padding: 13px;
+  font: 900 22px var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  background: var(--butter);
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.05s;
+}
+
+.submit:hover {
+  background: var(--butter-deep);
+}
+
+.submit:active {
+  transform: translateY(1px);
+}
+
+.icon-button:focus-visible,
+.swap:focus-visible,
+.submit:focus-visible {
+  outline: 3px solid rgba(79, 122, 100, 0.5);
+  outline-offset: 2px;
+}
+
+.error {
+  color: var(--danger);
+}
+
+.notice {
+  margin: 18px 22px 0;
+  padding: 12px 14px;
+  font-weight: 700;
+  font-size: 0.925rem;
+  background: #f6e4df;
+  border-left: 4px solid var(--danger);
+  border-radius: 2px;
+}
+
+.field .error,
+.origin-status {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.875rem;
+}
+
+.origin-status {
+  color: var(--muted);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Address Suggestions */
+.address-field {
+  position: relative;
+  display: block;
+}
+
+.address-suggestions {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 1000;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  text-align: left;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 10px 24px rgba(45, 47, 42, 0.12);
+}
+
+.address-suggestions [role="option"] {
+  padding: 9px 10px;
+  border-radius: 3px;
+  font-size: 0.925rem;
+  cursor: pointer;
+}
+
+.address-suggestions [role="option"]:hover,
+.address-suggestions [aria-selected="true"] {
+  background: #ece7da;
+}
+
+.suggestion-name {
+  display: block;
+  font-weight: 700;
+}
+
+.suggestion-detail {
+  display: block;
+  color: var(--muted);
+  font-size: 0.825rem;
+}
+
+@media (max-width: 700px) {
+  .layout {
+    flex-direction: column;
+    height: auto;
+  }
+
+  .panel {
+    flex: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .brand h1 {
+    font-size: 40px;
+  }
+
+  .trip-figure dd {
+    font-size: 50px;
+  }
+
+  .map {
+    flex: none;
+    height: 70vh;
+  }
+}

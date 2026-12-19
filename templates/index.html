@@ -1,65 +1,132 @@
 <!DOCTYPE html>
 
-<html>
+<html lang="en">
   <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PedalSafe Route Planner</title>
-    <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <script type="module" src="{{ url_for('static', filename='suggestions.js') }}"></script>
+    <script type="module" src="{{ url_for('static', filename='origin_shortcuts.js') }}"></script>
+    <script type="module" src="{{ url_for('static', filename='map_frame.js') }}"></script>
     <link
       type="text/css"
       rel="stylesheet"
       href="{{ url_for('static', filename='style.css') }}"
     />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Big+Shoulders+Display:wght@600;800;900&display=swap"
+    />
   </head>
   <body>
-    <h1>PedalSafe Route Planner</h1>
+    <div class="layout">
+      <aside class="panel" aria-label="Route planner">
+        <header class="brand">
+          <h1>Pedal<br />Safe</h1>
+          <span class="brand-plate" aria-hidden="true">Bike<br />Route</span>
+        </header>
 
-    <form method="post">
-      <label for="origin">ORIGIN:</label>
-      <input
-        style="width: 350px"
-        style="margin-bottom: 10px"
-        name="origin"
-        id="origin"
-        required
-      />
-      <br />
-      <label for="destination">DESTINATION:</label>
-      <input
-        style="width: 350px"
-        style="margin-bottom: 10px"
-        name="destination"
-        id="destination"
-        required
-      />
-      <br />
-      <input style="margin-bottom: 10px" type="submit" value="Generate map" />
-    </form>
-
-    <div style="text-align: center;">
-      <div style="display: inline-block; text-align: left;">
-        {% if error %}
-        <p class="error"><b>{{ error }}</b></p>
-        {% endif %}
         {% if estimate %}
-        <b>From: </b>
-        <span> {{origin_address}}</span>
-        <br />
-        <b>To: </b>
-        <span style="margin-bottom: 10px">{{destination_address}}</span>
-        <br />
-    
-        <b>Distance (mi): </b>
-        <span> {{ estimate.distance_mi }}</span>
-        <br />
-        <b>Travel time (min): </b>
-        <span style="margin-bottom: 10px">{{ estimate.time_min if estimate.time_min is not none else "unavailable" }}</span>
+        <section class="trip" aria-label="Route">
+          <dl class="results">
+            <div class="trip-end">
+              <dt>Origin</dt>
+              <dd>{{ origin_address }}</dd>
+            </div>
+            <div class="trip-end">
+              <dt>Destination</dt>
+              <dd>{{ destination_address }}</dd>
+            </div>
+            <div class="trip-figure">
+              <dt>Distance</dt>
+              <dd>{{ estimate.distance_mi }} mi</dd>
+            </div>
+            <div class="trip-figure">
+              <dt>Travel Time</dt>
+              <dd>≈ {{ estimate.travel_time_min }} min</dd>
+            </div>
+            <div class="trip-safety">
+              <dt>Safety Breakdown</dt>
+              <dd class="safety-breakdown">
+              {%- for level, percent in safety_breakdown -%}
+              {{ level.label }} {{ percent }}%{% if not loop.last %} · {% endif %}
+              {%- endfor -%}
+              </dd>
+            </div>
+          </dl>
+          <div class="safety-bar" aria-hidden="true">
+            {%- for level, percent in safety_breakdown -%}
+            {%- for label, colour, dashed in legend if label == level.label -%}
+            <span style="flex: {{ percent }}; background: {{ colour }}"></span>
+            {%- endfor -%}
+            {%- endfor -%}
+          </div>
+          <ul class="legend">
+            {% for label, colour, dashed in legend %}
+            <li><span class="swatch" style="border-top: 4px {{ 'dashed' if dashed else 'solid' }} {{ colour }}"></span>{{ label }}</li>
+            {% endfor %}
+          </ul>
+        </section>
         {% endif %}
-      </div>
-    </div>
 
-    <!-- Map -->
-    <div class="box">
-      <iframe srcdoc="{{ route_map }}" width="80%" height="550"></iframe>
+        {% if error %}
+        <p class="error notice">{{ error }}</p>
+        {% endif %}
+
+        <form method="get">
+          <div class="field">
+            <label for="origin"><span class="stop-badge" aria-hidden="true">A</span>Origin</label>
+            <div class="field-row">
+              <input
+                name="origin"
+                id="origin"
+                value="{{ origin_address }}"
+                required
+                {% if missing == "origin" %}aria-invalid="true" aria-describedby="origin-missing"{% endif %}
+              />
+              <button type="button" id="use-my-location" class="icon-button" title="Use my location">
+                <span aria-hidden="true">◎</span><span class="visually-hidden">Use my location</span>
+              </button>
+            </div>
+            <input type="hidden" name="origin_at" id="origin-at" value="{{ origin_at }}"
+              {% if not origin_at %}disabled{% endif %} />
+            {% if missing == "origin" %}
+            <span class="error" id="origin-missing">Please enter an Origin.</span>
+            {% endif %}
+            <span class="origin-status" id="origin-status" role="status"></span>
+          </div>
+
+          <button type="button" id="swap" class="swap" title="Swap Origin and Destination">
+            <span aria-hidden="true">⇅ Swap</span><span class="visually-hidden">Swap Origin and Destination</span>
+          </button>
+
+          <div class="field">
+            <label for="destination"><span class="stop-badge" aria-hidden="true">B</span>Destination</label>
+            <div class="field-row">
+              <input
+                name="destination"
+                id="destination"
+                value="{{ destination_address }}"
+                required
+                {% if missing == "destination" %}aria-invalid="true" aria-describedby="destination-missing"{% endif %}
+              />
+            </div>
+            <input type="hidden" name="destination_at" id="destination-at" value="{{ destination_at }}"
+              {% if not destination_at %}disabled{% endif %} />
+            {% if missing == "destination" %}
+            <span class="error" id="destination-missing">Please enter a Destination.</span>
+            {% endif %}
+          </div>
+
+          <button class="submit" type="submit">Generate map</button>
+        </form>
+      </aside>
+
+      <main class="map">
+        <iframe title="Route map" srcdoc="{{ route_map }}"></iframe>
+      </main>
     </div>
   </body>
 </html>
