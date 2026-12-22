@@ -1,6 +1,5 @@
 {
 "type": "FeatureCollection",
-"name": "road_data_bike_mod",
 "crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:OGC:1.3:CRS84" } },
 "features": [
 { "type": "Feature", "properties": { "level_0": 0, "level_1": 0, "rw_type": "1", "bike_lane": null, "bike_trafd": null, "shape_leng": "522.160891099", "snow_pri": "C", "trafdir": "FT", "physicalid": "-1", "bike_lane_weight": 8, "one_way": true, "shape_leng_float": 522.16089109899997 }, "geometry": { "type": "LineString", "coordinates": [ [ -73.906007784229061, 40.80739863619749 ], [ -73.90570127697174, 40.807616502594271 ], [ -73.904630330743402, 40.808377716051446 ] ] } },
