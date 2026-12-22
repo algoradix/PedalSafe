@@ -1,8 +1,8 @@
 """Benchmark Route latency and server memory against the running app.
 
-Usage: python -m benchmark.run [--requests 8] [--app main:app] [--real-google] [--json out.json]
+Usage: python -m benchmark.run [--requests 8] [--app benchmark.fake_geocoder:app()] [--json out.json]
 
-Starts the real app via benchmark.server (Google stubbed unless --real-google),
+Starts the real app via benchmark.server (with a fake geocoder unless --app says otherwise),
 waits for the home page, then plans --requests Routes over the fixed NYC
 Origin/Destination pairs one after another and reports median/p95 latency
 and the server's peak resident memory.
@@ -20,7 +20,7 @@ import urllib.request
 from pathlib import Path
 
 from benchmark.places import ROUTE_PAIRS
-from benchmark.server import MEMORY_PATH
+from benchmark.server import DEFAULT_APP, MEMORY_PATH
 from benchmark.stats import summarize_latencies
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,10 +32,11 @@ def _free_port():
         return s.getsockname()[1]
 
 
-def _request(url, data=None, timeout=600):
-    body = urllib.parse.urlencode(data).encode() if data else None
+def _request(url, query=None, timeout=600):
+    if query:
+        url += "?" + urllib.parse.urlencode(query)
     start = time.perf_counter()
-    with urllib.request.urlopen(url, data=body, timeout=timeout) as response:
+    with urllib.request.urlopen(url, timeout=timeout) as response:
         payload = response.read()
         if response.status != 200:
             raise RuntimeError(f"{url} returned HTTP {response.status}")
@@ -54,12 +55,10 @@ def _wait_until_up(base, server, timeout):
     raise RuntimeError(f"benchmark server not up after {timeout}s")
 
 
-def run(requests, app, real_google, home_requests, startup_timeout):
+def run(requests, app, home_requests, startup_timeout):
     port = _free_port()
     base = f"http://127.0.0.1:{port}"
     command = [sys.executable, "-m", "benchmark.server", "--app", app, "--port", str(port)]
-    if real_google:
-        command.append("--real-google")
 
     launched = time.perf_counter()
     server = subprocess.Popen(command, cwd=ROOT)
@@ -84,7 +83,6 @@ def run(requests, app, real_google, home_requests, startup_timeout):
 
     return {
         "app": app,
-        "google": "real" if real_google else "stubbed",
         "startup_s": startup,
         "home_page_median_s": statistics.median(home) if home else None,
         "route_latency_s": summarize_latencies(routes),
@@ -98,7 +96,7 @@ def format_report(result):
     route = result["route_latency_s"]
     home = result["home_page_median_s"]
     lines = [
-        f"Google calls:          {result['google']}",
+        f"App:                   {result['app']}",
         f"Startup (to first page): {result['startup_s']:.2f} s",
         f"Home page (median):    {home:.3f} s" if home is not None else "Home page:             not measured",
         f"Route requests:        {route['count']}",
@@ -115,13 +113,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--requests", type=int, default=8, help="number of Route requests (default 8)")
     parser.add_argument("--home-requests", type=int, default=3, help="extra home page loads to time (default 3)")
-    parser.add_argument("--app", default="main:app", help="WSGI app as module:attr or module:factory()")
-    parser.add_argument("--real-google", action="store_true", help="call Google with GOOGLE_MAPS_API_KEY instead of the stub")
+    parser.add_argument("--app", default=DEFAULT_APP,
+                        help="WSGI app as module:attr or module:factory() (main:app uses real GeoSearch)")
     parser.add_argument("--startup-timeout", type=float, default=600, help="seconds to wait for the app to come up")
     parser.add_argument("--json", type=Path, help="also write the raw results to this file")
     args = parser.parse_args(argv)
 
-    result = run(args.requests, args.app, args.real_google, args.home_requests, args.startup_timeout)
+    result = run(args.requests, args.app, args.home_requests, args.startup_timeout)
     print(format_report(result))
     if args.json:
         args.json.write_text(json.dumps(result, indent=2) + "\n")

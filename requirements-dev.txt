@@ -1,2 +1,4 @@
 -r requirements.txt
 pytest==9.2.0
+pytest-playwright==0.10.0  # browser tests; then: python -m playwright install chromium
+playwright==1.66.0
