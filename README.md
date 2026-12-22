@@ -1,5 +1,7 @@
 # 🚲 PedalSafe Route Planner 🚲 
 
+[![Tests](https://github.com/algoradix/PedalSafe/actions/workflows/test.yml/badge.svg)](https://github.com/algoradix/PedalSafe/actions/workflows/test.yml)
+
 PedalSafe Route Planner is a web app designed to calculate and visualize the _safest_ bike routes between two locations in New York City. It factors distance, and cycling lanes level of protection, resulting in the safest and shortest way of getting from point A to B.  
 
 ![PedalSafe Route Planner](https://i.imgur.com/LuOaPRU.jpeg)
@@ -50,7 +52,7 @@ Then open http://127.0.0.1:8080, enter an origin and destination, and the Route 
 ```
 pytest
 ```
-Runs offline; no API key or built network needed. Tests never call GeoSearch or Google: their HTTP is stubbed and the app uses a fake geocoder.
+Runs offline; no API key or built network needed. Tests never call GeoSearch or Google: their HTTP is stubbed and the app uses a fake geocoder. CI runs the whole suite, browser tests included, on every push and pull request ([`.github/workflows/test.yml`](.github/workflows/test.yml)).
 
 The browser tests (marked `browser`, in `tests/test_browser.py`) drive the real page in headless Chromium with [pytest-playwright](https://playwright.dev/python/), installed by `requirements-dev.txt`. Install the browser once:
 ```
@@ -90,5 +92,6 @@ tests/                   pytest suite
 templates/, static/      Page template, JS and CSS
 road_data/               NYC street data (source) and the built Street Network
 docs/                    benchmark.md (results), ROADMAP.md, adr/ (decisions)
+.github/workflows/       test.yml: CI runs pytest on every push and pull request
 GLOSSARY.md              Domain vocabulary (Segment, Lane Class, Route, Safety Cost, ...)
 ```
