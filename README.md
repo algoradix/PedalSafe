@@ -1,5 +1,7 @@
 # 🚲 PedalSafe Route Planner 🚲 
 
+[![Tests](https://github.com/algoradix/PedalSafe/actions/workflows/test.yml/badge.svg)](https://github.com/algoradix/PedalSafe/actions/workflows/test.yml)
+
 PedalSafe Route Planner is a web app designed to calculate and visualize the _safest_ bike routes between two locations in New York City. It factors distance, and cycling lanes level of protection, resulting in the safest and shortest way of getting from point A to B.  
 
 **Live:** https://pedalsafe-933068277471.us-east4.run.app (Google Cloud Run; the first visit after a quiet spell takes a few seconds to wake)
@@ -55,7 +57,7 @@ One Cloud Run service built from the `Dockerfile`, with the Street Network built
 ```
 pytest
 ```
-Runs offline; no API key or built network needed. Tests never call GeoSearch or Google: their HTTP is stubbed and the app uses a fake geocoder.
+Runs offline; no API key or built network needed. Tests never call GeoSearch or Google: their HTTP is stubbed and the app uses a fake geocoder. CI runs the whole suite, browser tests included, on every push and pull request ([`.github/workflows/test.yml`](.github/workflows/test.yml)).
 
 The browser tests (marked `browser`, in `tests/test_browser.py`) drive the real page in headless Chromium with [pytest-playwright](https://playwright.dev/python/), installed by `requirements-dev.txt`. Install the browser once:
 ```
@@ -96,5 +98,6 @@ templates/, static/      Page template, JS and CSS
 road_data/               NYC street data (source) and the built Street Network
 docs/                    benchmark.md (results), deploy.md, ROADMAP.md, adr/ (decisions)
 Dockerfile               Cloud Run image: builds the Street Network, serves with gunicorn
+.github/workflows/       test.yml: CI runs pytest on every push and pull request
 GLOSSARY.md              Domain vocabulary (Segment, Lane Class, Route, Safety Cost, ...)
 ```
