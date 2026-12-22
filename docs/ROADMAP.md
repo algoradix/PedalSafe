@@ -9,7 +9,7 @@
 5. **Page & sharing** — *done (#18, #19)*: the form submits by GET, so a Route lives at a shareable `/?origin=…&destination=…` URL; `/` alone is the empty base map, a URL with only one address re-shows the form with the missing field flagged, and POST is no longer accepted. The page is a full-height map beside a side panel holding the inputs, ⌖ and ⇅ buttons, results, legend and Safety Breakdown; below 700 px wide the panel stacks above the map. Plain CSS only; the duplicate inline styles and the unused placeholder script are gone.
 6. **Current data**: always build from the latest NYC bike lane data via a reproducible download script; a scheduled GitHub Action rebuilds and redeploys when the source data's last-updated date changes; take raw data out of git.
    - Data source: the weekly-updated NYC street centerline (NYC Open Data `inkn-q76z`) is the single source of Lane Classes.
-7. **Deploy to the web** — *done*: live at https://pedalsafe-933068277471.us-east4.run.app on Google Cloud Run ([ADR 0004](adr/0004-google-cloud-run.md), [`docs/deploy.md`](deploy.md)). The image builds the Street Network; one gunicorn worker (~470 MiB RSS) on 1 GiB, scaling to zero; the Places key comes from Secret Manager, with a $5 budget alert and a daily Places quota.
+7. **Deploy to the web** — *done*: live at https://pedalsafe-933068277471.us-east4.run.app on Google Cloud Run ([ADR 0004](adr/0004-google-cloud-run.md), [`docs/deploy.md`](deploy.md)). The image builds the Street Network; one gunicorn worker (~470 MiB RSS) on 1 GiB, with one instance always warm ([ADR 0005](adr/0005-one-warm-instance.md)); the Places key comes from Secret Manager, with a $20 budget alert and a daily Places quota.
 
 ## Later
 

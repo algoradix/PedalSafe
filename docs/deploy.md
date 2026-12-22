@@ -1,12 +1,12 @@
 # Deploying to Google Cloud Run
 
-PedalSafe runs at **https://pedalsafe-933068277471.us-east4.run.app**: one Cloud Run service (`pedalsafe`, project `pedalsafe-route-planner`) built from the [`Dockerfile`](../Dockerfile). The Street Network is built into the image, so an instance only loads it at startup (about 1 s). Cloud Run scales to zero when nobody's using it, so an idle service costs nothing. See [ADR 0004](adr/0004-google-cloud-run.md).
+PedalSafe runs at **https://pedalsafe-933068277471.us-east4.run.app**: one Cloud Run service (`pedalsafe`, project `pedalsafe-route-planner`) built from the [`Dockerfile`](../Dockerfile). The Street Network is built into the image, so an instance only loads it at startup (about 1 s). One instance is always warm, so no visitor waits for a cold start; that costs roughly $10–15 a month. See [ADR 0004](adr/0004-google-cloud-run.md) and [ADR 0005](adr/0005-one-warm-instance.md).
 
 | Setting | Value | Why |
 | --- | --- | --- |
 | Region | `us-east4` (N. Virginia) | Close to NYC; Tier 1 pricing |
 | Memory / CPU | 1 GiB / 1 vCPU, startup CPU boost | One worker measures ~470 MiB RSS, too close to 512 MiB |
-| Instances | min 0, max 2 | Free when idle; caps the cost of a traffic spike |
+| Instances | min 1, max 2 | No cold starts (ADR 0005); caps the cost of a traffic spike |
 | Concurrency | 40 | One gunicorn worker with 8 threads; routing takes ~10 ms |
 | Access | Public (`--allow-unauthenticated`) | It's a public website |
 | Google key | Secret Manager → `PEDALSAFE_GOOGLE_API_KEY` | Address Suggestions (ADR 0003); never in the image or the repo |
@@ -35,9 +35,9 @@ gcloud secrets add-iam-policy-binding pedalsafe-google-api-key \
   --member=serviceAccount:pedalsafe-run@$PROJECT.iam.gserviceaccount.com \
   --role=roles/secretmanager.secretAccessor
 
-# An email alert at 50% and 100% of $5 a month.
+# An email alert at 50% and 100% of $20 a month.
 gcloud billing budgets create --billing-account=$BILLING --display-name=PedalSafe \
-  --budget-amount=5USD --threshold-rule=percent=0.5 --threshold-rule=percent=1.0 \
+  --budget-amount=20USD --threshold-rule=percent=0.5 --threshold-rule=percent=1.0 \
   --filter-projects=projects/$PROJECT
 ```
 
@@ -47,7 +47,7 @@ Then, in the Cloud Console under **APIs & Services → Places API (New) → Quot
 
 ```sh
 gcloud run deploy pedalsafe --source . --region=$REGION \
-  --memory=1Gi --cpu=1 --cpu-boost --min-instances=0 --max-instances=2 --concurrency=40 \
+  --memory=1Gi --cpu=1 --cpu-boost --min-instances=1 --max-instances=2 --concurrency=40 \
   --service-account=pedalsafe-run@$PROJECT.iam.gserviceaccount.com \
   --set-secrets=PEDALSAFE_GOOGLE_API_KEY=pedalsafe-google-api-key:latest \
   --allow-unauthenticated
@@ -62,6 +62,14 @@ cat > keep-two.json <<'EOF'
 EOF
 gcloud artifacts repositories set-cleanup-policies cloud-run-source-deploy \
   --location=$REGION --policy=keep-two.json --no-dry-run
+```
+
+To keep one instance warm on a service that's already deployed, without rebuilding, and to raise an existing $5 budget:
+
+```sh
+gcloud run services update pedalsafe --region=$REGION --min-instances=1
+gcloud billing budgets list --billing-account=$BILLING --format='value(name,displayName)'
+gcloud billing budgets update <budget name> --billing-account=$BILLING --budget-amount=20USD
 ```
 
 ## Check it
