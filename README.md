@@ -2,6 +2,8 @@
 
 PedalSafe Route Planner is a web app designed to calculate and visualize the _safest_ bike routes between two locations in New York City. It factors distance, and cycling lanes level of protection, resulting in the safest and shortest way of getting from point A to B.  
 
+**Live:** https://pedalsafe-933068277471.us-east4.run.app (Google Cloud Run; the first visit after a quiet spell takes a few seconds to wake)
+
 ![PedalSafe Route Planner](https://i.imgur.com/LuOaPRU.jpeg)
 
 ## Features
@@ -46,6 +48,9 @@ python main.py
 ```
 Then open http://127.0.0.1:8080, enter an origin and destination, and the Route is drawn on the map with its distance and estimated Travel Time. In production, serve with `gunicorn main:app`.
 
+## Deploy
+One Cloud Run service built from the `Dockerfile`, with the Street Network built into the image. Setup, the deploy command and checks are in [`docs/deploy.md`](docs/deploy.md); the choice of host is [ADR 0004](docs/adr/0004-google-cloud-run.md).
+
 ## Tests
 ```
 pytest
@@ -89,6 +94,7 @@ benchmark/               Latency and memory benchmark (python -m benchmark.run)
 tests/                   pytest suite
 templates/, static/      Page template, JS and CSS
 road_data/               NYC street data (source) and the built Street Network
-docs/                    benchmark.md (results), ROADMAP.md, adr/ (decisions)
+docs/                    benchmark.md (results), deploy.md, ROADMAP.md, adr/ (decisions)
+Dockerfile               Cloud Run image: builds the Street Network, serves with gunicorn
 GLOSSARY.md              Domain vocabulary (Segment, Lane Class, Route, Safety Cost, ...)
 ```

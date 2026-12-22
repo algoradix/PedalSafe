@@ -1,0 +1,9 @@
+# Only what the Dockerfile copies is needed; keep secrets and bulk out of the build context.
+*
+!requirements.txt
+!main.py
+!scripts/
+!templates/
+!static/
+!road_data/nyc_road_data.geojson
+**/__pycache__
