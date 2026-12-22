@@ -420,9 +420,19 @@ def test_the_map_fills_its_whole_frame(page, live_server, viewport):
     assert drawn == pytest.approx(frame, abs=1)  # to within a sub-pixel
 
 
+@pytest.mark.parametrize("font", ['800 50px "Big Shoulders Display"', '400 16px "Atkinson Hyperlegible"',
+                                  '700 16px "Atkinson Hyperlegible"'])
+def test_the_page_fonts_are_served_by_the_app(page, live_server, font):
+    """The layout is sized for these fonts, so it can't rely on the device having them."""
+    page.goto(live_server + ROUTE_PAGE)
+
+    assert page.evaluate("font => document.fonts.load(font).then(faces => faces.length)", font) > 0
+
+
 def test_on_a_phone_the_panel_stacks_above_the_map_without_horizontal_overflow(page, live_server):
     page.set_viewport_size(PHONE)
     page.goto(live_server + ROUTE_PAGE)
+    page.evaluate("document.fonts.ready.then(() => true)")
 
     panel = _box(page.get_by_role("complementary", name="Route planner"))
     route_map = _box(page.get_by_title("Route map"))
