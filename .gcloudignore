@@ -1,0 +1,17 @@
+# What `gcloud run deploy --source .` uploads to Cloud Build: only what the Dockerfile
+# copies. Same list as .dockerignore, in .gitignore syntax (a file inside an ignored
+# folder can't be re-included, so road_data/ is opened first, then emptied).
+*
+!requirements.txt
+!main.py
+!Dockerfile
+!scripts/
+!scripts/**
+!templates/
+!templates/**
+!static/
+!static/**
+!road_data/
+road_data/*
+!road_data/nyc_road_data.geojson
+**/__pycache__/
